@@ -385,6 +385,7 @@
     "passwordChanged": "Паролата е сменена успешно",
     "passwordChangeFailed": "Неуспешна смяна на паролата. Опитайте отново.",
     "passwordMustDifferOld": "Новата парола трябва да е различна от старата",
+    "switchLanguage": "Смяна на езика",
     "changePasswordTitle": "Смяна на парола",
     "currentPasswordLabel": "Текуща парола",
     "repeatNewPasswordLabel": "Повторете новата парола",

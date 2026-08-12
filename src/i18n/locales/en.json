@@ -385,6 +385,7 @@
     "passwordChanged": "Password changed successfully",
     "passwordChangeFailed": "Failed to change the password. Try again.",
     "passwordMustDifferOld": "The new password must be different from the old one",
+    "switchLanguage": "Switch language",
     "changePasswordTitle": "Change password",
     "currentPasswordLabel": "Current password",
     "repeatNewPasswordLabel": "Repeat the new password",

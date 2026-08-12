@@ -51,6 +51,7 @@
 - [x] Всички низове в `src/i18n/locales/bg.json` / `en.json`, организирани по namespace-и (common, tabs, dashboard, properties, tenants, leases, payments, reports, settings, auth, sync, notifications, validation, enums…)
 - [x] Избор на език: запазен избор в AsyncStorage (`app_language`) → иначе езикът на устройството (bg → български, всичко друго → английски); init в root layout-а ПРЕДИ екраните (без мигане на грешен език)
 - [x] Превключвател „Език / Language" в Настройки (Български / English) — мигновена смяна без рестарт + автоматично преплануване на известията на новия език
+- [x] Превключвател за език на auth екрана (вход/регистрация/забравена парола) — флаг + код (🇧🇬 BG / 🇬🇧 EN) горе вдясно, абсолютно позициониран в safe area, достъпен и при отворена клавиатура; пише избора през setAppLanguage
 - [x] Етикетите за типове/статуси/методи на плащане през `t()` (`typeLabel`, `statusLabel`, `methodLabel`, `paymentStatusLabel` в `src/lib/domain.ts`); стойностите на enum-ите в базата не се превеждат
 - [x] Дати и месеци през date-fns локали `bg`/`enUS` (`formatDate`, `formatPeriod`, `monthNames`) — следват текущия език
 - [x] Множествено число през i18next plurals (`_one`/`_other`) — брой имоти/наематели/договори/плащания/месеци, просрочени резюмета

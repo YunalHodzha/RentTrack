@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { View, Text, KeyboardAvoidingView, Platform, ScrollView, Keyboard } from 'react-native';
+import { View, Text, KeyboardAvoidingView, Platform, ScrollView, Keyboard, TouchableOpacity } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
-import { Screen, Card, Field, Input, PasswordInput, Button, useTheme, spacing } from '@/components/ui';
+import { Screen, Card, Field, Input, PasswordInput, Button, useTheme, spacing, radius } from '@/components/ui';
+import { setAppLanguage, type AppLanguage } from '@/i18n';
 import { BrandLogo } from '@/components/brand-logo';
 import { useAuthStore } from '@/store/auth';
 import { toast } from '@/store/toast';
@@ -12,6 +13,51 @@ type Mode = 'signin' | 'signup' | 'reset' | 'confirm';
 
 /** Секунди cooldown на „Изпрати отново", за да не се спами Supabase. */
 const RESEND_COOLDOWN_SECONDS = 60;
+
+/**
+ * Дискретен превключвател на езика в горния десен ъгъл (флаг на текущия език +
+ * код BG/EN). Стои като sibling на KeyboardAvoidingView, абсолютно позициониран
+ * върху safe-area отстъпа — не скролира и остава достъпен при отворена
+ * клавиатура. Пише избора през setAppLanguage (същия механизъм като Настройки);
+ * известията не се преплануират тук — на този екран няма вписан потребител, а
+ * входът така или иначе ги насрочва наново.
+ */
+function LanguageToggle() {
+  const t = useTheme();
+  const insets = useSafeAreaInsets();
+  const { t: tr, i18n } = useTranslation();
+  const current: AppLanguage = i18n.language?.startsWith('bg') ? 'bg' : 'en';
+  const next: AppLanguage = current === 'bg' ? 'en' : 'bg';
+  return (
+    <TouchableOpacity
+      activeOpacity={0.7}
+      onPress={() => { void setAppLanguage(next); }}
+      hitSlop={8}
+      accessibilityRole="button"
+      accessibilityLabel={tr('auth.switchLanguage')}
+      style={{
+        position: 'absolute',
+        top: insets.top + spacing.sm,
+        right: spacing.lg,
+        zIndex: 10,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        paddingHorizontal: 12,
+        paddingVertical: 7,
+        borderRadius: radius.full,
+        // 'E6' = ~90% непрозрачност върху hex цвета от темата (както t.warning + '55').
+        backgroundColor: t.card + 'E6',
+        borderWidth: 1,
+        borderColor: t.border,
+      }}>
+      <Text style={{ fontSize: 15 }}>{current === 'bg' ? '🇧🇬' : '🇬🇧'}</Text>
+      <Text style={{ fontSize: 11, fontWeight: '800', color: t.textSecondary, letterSpacing: 0.5 }}>
+        {current === 'bg' ? 'BG' : 'EN'}
+      </Text>
+    </TouchableOpacity>
+  );
+}
 
 /**
  * Full-screen auth gate. The app is locked behind sign-in (Phase 4B decision),
@@ -248,6 +294,9 @@ export function AuthScreen() {
           ) : null}
         </ScrollView>
       </KeyboardAvoidingView>
+      {/* След KeyboardAvoidingView в дървото → рисува се над съдържанието;
+          присъства във всички режими (вход/регистрация/забравена парола/потвърждение). */}
+      <LanguageToggle />
     </Screen>
   );
 }
