@@ -40,7 +40,13 @@
         }
       ],
       "@react-native-community/datetimepicker",
-      "@sentry/react-native",
+      [
+        "@sentry/react-native/expo",
+        {
+          "organization": "yunalhodzha",
+          "project": "react-native"
+        }
+      ],
       "expo-localization"
     ],
     "experiments": {

@@ -1,7 +1,9 @@
-const { getDefaultConfig } = require('expo/metro-config');
+const { getSentryExpoConfig } = require('@sentry/react-native/metro');
 const { withNativeWind } = require('nativewind/metro');
 
-const config = getDefaultConfig(__dirname);
+// getSentryExpoConfig обвива expo/metro-config и инжектира Debug ID-та в
+// bundle-а и source map-овете — без него качените карти не се съпоставят.
+const config = getSentryExpoConfig(__dirname);
 
 // Allow importing drizzle-kit generated .sql migrations as assets
 config.resolver.sourceExts.push('sql');
