@@ -15,12 +15,6 @@ export { APP_LANGUAGES, LANGUAGE_NAMES, type AppLanguage } from './resources';
 /** AsyncStorage ключ за ръчно избрания език (празно = следвай устройството). */
 const LANGUAGE_STORAGE_KEY = 'app_language';
 
-// Плъгинът се закача при import (преди първия useTranslation в root layout-а,
-// който се рендерира докато initI18n още чете AsyncStorage) — иначе
-// react-i18next предупреждава за липсващ инстанс. Дотогава екранът е Loading
-// (без текст), така че незаредените преводи не се виждат.
-i18n.use(initReactI18next);
-
 function isAppLanguage(value: string | null): value is AppLanguage {
   return value === 'bg' || value === 'en';
 }
@@ -30,14 +24,31 @@ function deviceLanguage(): AppLanguage {
   return Localization.getLocales()[0]?.languageCode === 'bg' ? 'bg' : 'en';
 }
 
+// СИНХРОНЕН init при import (initAsync: false + bundled ресурси): инстанцията
+// е регистрирана в react-i18next и isInitialized е true преди какъвто и да е
+// рендер. Иначе root layout-ът (useTranslation) се рендерира докато async
+// init-ът още чете AsyncStorage и react-i18next предупреждава:
+// "useTranslation: You will need to pass in an i18next instance".
+// Стартовият език е този на устройството; запазеният избор (ако има) го
+// коригира в initI18n(), която root layout-ът изчаква преди екраните.
+void i18n.use(initReactI18next).init({
+  lng: deviceLanguage(),
+  fallbackLng: 'en',
+  resources,
+  initAsync: false,
+  interpolation: { escapeValue: false }, // RN рендерира текст, не HTML
+  returnNull: false,
+});
+
 /**
- * Инициализира i18next ПРЕДИ първия рендер на екраните (вика се от root
- * layout-а и се изчаква): 1) запазен избор от AsyncStorage, 2) иначе езикът
- * на устройството. Не хвърля — при проблем с AsyncStorage пада към устройството,
- * така че приложението винаги стартира.
+ * Асинхронната част от избора на език: запазеният избор от AsyncStorage има
+ * предимство пред езика на устройството. Root layout-ът я изчаква преди
+ * рендер на екраните — затова няма мигане на грешен език. Не хвърля: при
+ * нечетим AsyncStorage остава езикът на устройството (зададен при import).
+ * Безопасна при повторно викане (retry на init веригата) — changeLanguage
+ * се пропуска, когато езикът вече е верният.
  */
 export async function initI18n(): Promise<void> {
-  if (i18n.isInitialized) return;
   let language = deviceLanguage();
   try {
     const stored = await AsyncStorage.getItem(LANGUAGE_STORAGE_KEY);
@@ -45,13 +56,7 @@ export async function initI18n(): Promise<void> {
   } catch {
     // Нечетим AsyncStorage → езикът на устройството.
   }
-  await i18n.init({
-    lng: language,
-    fallbackLng: 'en',
-    resources,
-    interpolation: { escapeValue: false }, // RN рендерира текст, не HTML
-    returnNull: false,
-  });
+  if (language !== i18n.language) await i18n.changeLanguage(language);
 }
 
 /**
