@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { View, Text, KeyboardAvoidingView, Platform, ScrollView, Keyboard } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTranslation } from 'react-i18next';
 import { Screen, Card, Field, Input, PasswordInput, Button, useTheme, spacing } from '@/components/ui';
 import { BrandLogo } from '@/components/brand-logo';
 import { useAuthStore } from '@/store/auth';
@@ -18,6 +19,7 @@ const RESEND_COOLDOWN_SECONDS = 60;
  */
 export function AuthScreen() {
   const t = useTheme();
+  const { t: tr } = useTranslation();
   const insets = useSafeAreaInsets();
   const { signIn, signUp, requestPasswordReset, resendConfirmationEmail } = useAuthStore();
 
@@ -62,9 +64,9 @@ export function AuthScreen() {
     try {
       const { error } = await resendConfirmationEmail(pendingEmail);
       if (error) {
-        toast.error('Неуспешно изпращане. Опитайте отново след малко.');
+        toast.error(tr('auth.resendFailed'));
       } else {
-        toast.info('Изпратихме нов линк за потвърждение');
+        toast.info(tr('auth.resendSuccess'));
         setResendIn(RESEND_COOLDOWN_SECONDS);
       }
     } finally {
@@ -74,12 +76,12 @@ export function AuthScreen() {
 
   async function handleSubmit() {
     if (!isSupabaseConfigured) {
-      toast.error('Supabase не е конфигуриран (.env)');
+      toast.error(tr('auth.supabaseNotConfigured'));
       return;
     }
     const trimmedEmail = email.trim();
     if (!/^\S+@\S+\.\S+$/.test(trimmedEmail)) {
-      toast.error('Въведете валиден имейл адрес');
+      toast.error(tr('validation.invalidEmail'));
       return;
     }
 
@@ -90,9 +92,9 @@ export function AuthScreen() {
         if (error) {
           // Грешка тук е транспортна/rate limit — Supabase не издава дали имейлът
           // съществува, и ние също не бива (затова неутралното съобщение долу).
-          toast.error('Неуспешно изпращане. Проверете връзката и опитайте отново.');
+          toast.error(tr('auth.resetRequestFailed'));
         } else {
-          toast.info('Ако съществува акаунт с този имейл, изпратихме линк за нова парола');
+          toast.info(tr('auth.resetRequestSent'));
           setMode('signin');
         }
       } finally {
@@ -102,7 +104,7 @@ export function AuthScreen() {
     }
 
     if (password.length < 6) {
-      toast.error('Паролата трябва да е поне 6 символа');
+      toast.error(tr('validation.passwordMin'));
       return;
     }
 
@@ -111,7 +113,7 @@ export function AuthScreen() {
       if (isSignup) {
         const { error, awaitingConfirmation } = await signUp(trimmedEmail, password);
         if (error) {
-          toast.error('Регистрацията е неуспешна. Опитайте отново.');
+          toast.error(tr('auth.signupFailed'));
         } else if (awaitingConfirmation) {
           // Confirm email е включен: акаунтът чака потвърждение през линка в имейла.
           showConfirmScreen(trimmedEmail, true);
@@ -122,13 +124,13 @@ export function AuthScreen() {
 
       const { error, emailNotConfirmed } = await signIn(trimmedEmail, password);
       if (emailNotConfirmed) {
-        toast.error('Имейлът ви още не е потвърден');
+        toast.error(tr('auth.emailNotConfirmed'));
         showConfirmScreen(trimmedEmail, false);
       } else if (error) {
-        toast.error('Входът е неуспешен. Проверете имейла и паролата.');
+        toast.error(tr('auth.signinFailed'));
       } else {
         // На успешен вход auth слушателят сменя този екран с приложението.
-        toast.success('Влязохте успешно');
+        toast.success(tr('auth.signinSuccess'));
       }
     } finally {
       setSubmitting(false);
@@ -145,9 +147,9 @@ export function AuthScreen() {
 
           <View style={{ alignItems: 'center', marginBottom: spacing.xxl }}>
             <BrandLogo size={68} color={t.isDark ? t.mint : t.emerald} />
-            <Text style={{ fontSize: 26, fontWeight: '800', color: t.text, marginTop: spacing.sm }}>Имотник</Text>
+            <Text style={{ fontSize: 26, fontWeight: '800', color: t.text, marginTop: spacing.sm }}>{tr('auth.appName')}</Text>
             <Text style={{ fontSize: 14, color: t.textSecondary, marginTop: 4 }}>
-              {isConfirm ? 'Потвърдете имейла си' : isReset ? 'Възстановяване на парола' : isSignup ? 'Създайте акаунт' : 'Влезте в акаунта си'}
+              {isConfirm ? tr('auth.confirmSubtitle') : isReset ? tr('auth.resetSubtitle') : isSignup ? tr('auth.signupSubtitle') : tr('auth.signinSubtitle')}
             </Text>
           </View>
 
@@ -155,17 +157,17 @@ export function AuthScreen() {
             <Card>
               <Text style={{ fontSize: 34, textAlign: 'center', marginBottom: spacing.md }}>📬</Text>
               <Text style={{ fontSize: 14, color: t.textSecondary, marginBottom: spacing.lg, lineHeight: 20, textAlign: 'center' }}>
-                Изпратихме линк за потвърждение на{' '}
+                {tr('auth.confirmSentPrefix')}{' '}
                 <Text style={{ fontWeight: '800', color: t.text }}>{pendingEmail}</Text>.
-                {' '}Отворете го от телефона си.
+                {' '}{tr('auth.confirmSentSuffix')}
               </Text>
               <Button
                 label={
                   submitting
-                    ? 'Моля, изчакайте…'
+                    ? tr('common.pleaseWait')
                     : resendIn > 0
-                      ? `Изпрати отново (${resendIn} сек.)`
-                      : 'Изпрати отново'
+                      ? tr('auth.resendCooldown', { seconds: resendIn })
+                      : tr('auth.resend')
                 }
                 onPress={handleResend}
                 disabled={submitting || resendIn > 0}
@@ -174,7 +176,7 @@ export function AuthScreen() {
             </Card>
           ) : (
             <Card>
-              <Field label="Имейл">
+              <Field label={tr('auth.emailLabel')}>
                 <Input
                   value={email}
                   onChangeText={setEmail}
@@ -187,10 +189,10 @@ export function AuthScreen() {
               </Field>
               {isReset ? (
                 <Text style={{ fontSize: 13, color: t.textMuted, marginBottom: spacing.lg, lineHeight: 18 }}>
-                  Ще изпратим линк за нова парола на посочения имейл.
+                  {tr('auth.resetInfo')}
                 </Text>
               ) : (
-                <Field label="Парола" hint={isSignup ? 'Поне 6 символа' : undefined}>
+                <Field label={tr('auth.passwordLabel')} hint={isSignup ? tr('auth.passwordHint') : undefined}>
                   <PasswordInput
                     value={password}
                     onChangeText={setPassword}
@@ -205,12 +207,12 @@ export function AuthScreen() {
                 <Text
                   onPress={() => setMode('reset')}
                   style={{ fontSize: 13, fontWeight: '700', color: t.primary, textAlign: 'right', marginBottom: spacing.lg }}>
-                  Забравена парола?
+                  {tr('auth.forgotPassword')}
                 </Text>
               ) : null}
 
               <Button
-                label={submitting ? 'Моля, изчакайте…' : isReset ? 'Изпрати линк' : isSignup ? 'Регистрация' : 'Вход'}
+                label={submitting ? tr('common.pleaseWait') : isReset ? tr('auth.sendLink') : isSignup ? tr('auth.signup') : tr('auth.signin')}
                 onPress={handleSubmit}
                 disabled={submitting}
                 fullWidth
@@ -219,27 +221,21 @@ export function AuthScreen() {
           )}
 
           <View style={{ flexDirection: 'row', justifyContent: 'center', marginTop: spacing.xl }}>
-            {isConfirm ? (
+            {isConfirm || isReset ? (
               <Text
                 onPress={() => setMode('signin')}
                 style={{ fontSize: 14, fontWeight: '800', color: t.primary }}>
-                Назад към вход
-              </Text>
-            ) : isReset ? (
-              <Text
-                onPress={() => setMode('signin')}
-                style={{ fontSize: 14, fontWeight: '800', color: t.primary }}>
-                Обратно към вход
+                {tr('auth.backToSignin')}
               </Text>
             ) : (
               <>
                 <Text style={{ fontSize: 14, color: t.textSecondary }}>
-                  {isSignup ? 'Вече имате акаунт? ' : 'Нямате акаунт? '}
+                  {isSignup ? tr('auth.haveAccount') : tr('auth.noAccount')}
                 </Text>
                 <Text
                   onPress={() => setMode(isSignup ? 'signin' : 'signup')}
                   style={{ fontSize: 14, fontWeight: '800', color: t.primary }}>
-                  {isSignup ? 'Вход' : 'Регистрация'}
+                  {isSignup ? tr('auth.signin') : tr('auth.signup')}
                 </Text>
               </>
             )}
@@ -247,7 +243,7 @@ export function AuthScreen() {
 
           {!isSupabaseConfigured ? (
             <Text style={{ fontSize: 12, color: t.textMuted, textAlign: 'center', marginTop: spacing.xxl }}>
-              ⚠️ Supabase не е конфигуриран (.env). Виж .env.example.
+              {tr('auth.supabaseWarning')}
             </Text>
           ) : null}
         </ScrollView>

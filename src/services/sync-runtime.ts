@@ -1,6 +1,7 @@
 import { AppState } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { t } from 'i18next';
 import { db } from '@/db/client';
 import { syncCursorKey } from '@/db/wipe';
 import { useAuthStore } from '@/store/auth';
@@ -82,14 +83,14 @@ export async function syncNow(options: { notifySuccess?: boolean; notifyError?: 
     // Only after a successful run (so an offline failure retries the claim).
     if (!alreadyMigrated) await AsyncStorage.setItem(PREAUTH_MIGRATED_KEY, '1');
     useSyncStore.getState().markSynced();
-    if (options.notifySuccess) toast.success('Данните са синхронизирани');
+    if (options.notifySuccess) toast.success(t('sync.synced'));
   } catch (e) {
-    useSyncStore.getState().markError(e instanceof Error ? e.message : 'Неуспешна синхронизация');
+    useSyncStore.getState().markError(e instanceof Error ? e.message : t('sync.failed'));
     // Тихите фонови провали отиват в Sentry, но: мрежовите грешки изобщо не
     // (очаквани при offline), а останалите — дедуплицирани веднъж на сесия
     // (интервалът е 60s; без това едно устройство праща стотици еднакви събития).
     reportSyncError(e);
-    if (options.notifyError) toast.error('Няма връзка — промените ще се синхронизират по-късно');
+    if (options.notifyError) toast.error(t('sync.offline'));
   } finally {
     inFlight = false;
   }

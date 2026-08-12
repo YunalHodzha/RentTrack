@@ -1,13 +1,15 @@
 import { useState } from 'react';
 import { View, Text } from 'react-native';
 import { format } from 'date-fns';
+import { useTranslation } from 'react-i18next';
 import type { Payment } from '@/db/schema';
 import {
   SheetModal, Field, Input, ChipGroup, Button, DateField, MonthField,
   useTheme, spacing, radius,
 } from '@/components/ui';
 import {
-  PAYMENT_METHODS, PAYMENT_STATUSES, formatMoney, formatPeriod, listPeriods, type Currency,
+  paymentMethodOptions, paymentStatusOptions, currencySymbol,
+  formatMoney, formatPeriod, listPeriods, type Currency,
 } from '@/lib/domain';
 import type { PaymentInput } from '@/services/payments';
 
@@ -31,6 +33,7 @@ export function PaymentModal({ state, currency, defaultAmount, takenPeriods, onC
   onDelete: (payment: Payment) => void;
 }) {
   const t = useTheme();
+  const { t: tr } = useTranslation();
   const isEdit = state.mode === 'edit';
   const initial = state.payment;
   const [period, setPeriod] = useState(initial?.period ?? format(new Date(), 'yyyy-MM'));
@@ -55,14 +58,14 @@ export function PaymentModal({ state, currency, defaultAmount, takenPeriods, onC
   function handleSave() {
     const next: typeof errors = {};
     const a = parseFloat(amount);
-    if (!amount || isNaN(a) || a <= 0) next.amount = 'Въведете валидна сума';
-    if (!/^\d{4}-\d{2}$/.test(period)) next.period = 'Изберете период';
+    if (!amount || isNaN(a) || a <= 0) next.amount = tr('validation.enterValidAmount');
+    if (!/^\d{4}-\d{2}$/.test(period)) next.period = tr('validation.selectPeriod');
 
     const paid = status === 'paid' ? paidDate : null;
 
     if (isEdit) {
       if (!next.period && takenPeriods.includes(period) && initial?.period !== period) {
-        next.period = 'Вече има плащане за този период';
+        next.period = tr('validation.periodTaken');
       }
       if (Object.values(next).some(Boolean)) { setErrors(next); return; }
       onSubmit([{ period, amount: a, method, status, paidDate: paid, notes: notes.trim() || null }]);
@@ -70,11 +73,11 @@ export function PaymentModal({ state, currency, defaultAmount, takenPeriods, onC
     }
 
     const m = parseInt(months, 10);
-    if (isNaN(m) || m < 1 || m > 36) next.months = 'Броят месеци трябва да е от 1 до 36';
+    if (isNaN(m) || m < 1 || m > 36) next.months = tr('validation.monthsRange');
     if (!next.period && !next.months) {
       const conflicts = listPeriods(period, m).filter((p) => takenPeriods.includes(p));
-      if (conflicts.length === 1) next.period = 'Вече има плащане за този период';
-      else if (conflicts.length > 1) next.period = `Вече има плащания за: ${conflicts.map(formatPeriod).join(', ')}`;
+      if (conflicts.length === 1) next.period = tr('validation.periodTaken');
+      else if (conflicts.length > 1) next.period = tr('validation.periodsTaken', { periods: conflicts.map(formatPeriod).join(', ') });
     }
     if (Object.values(next).some(Boolean)) { setErrors(next); return; }
     onSubmit(listPeriods(period, m).map((p) => ({ period: p, amount: a, method, status, paidDate: paid, notes: notes.trim() || null })));
@@ -85,54 +88,54 @@ export function PaymentModal({ state, currency, defaultAmount, takenPeriods, onC
       visible
       onClose={onClose}
       onSave={handleSave}
-      saveLabel={isEdit ? 'Запази' : multi ? `Добави ${monthCount}` : 'Добави'}
-      title={isEdit ? 'Редактиране на плащане' : 'Запиши плащане'}>
-      <Field label={isEdit ? 'Период *' : 'Начален период *'} error={errors.period}>
+      saveLabel={isEdit ? tr('common.save') : multi ? tr('payments.addCount', { count: monthCount }) : tr('common.add')}
+      title={isEdit ? tr('payments.editTitle') : tr('payments.addTitle')}>
+      <Field label={isEdit ? tr('payments.periodLabel') : tr('payments.startPeriodLabel')} error={errors.period}>
         <MonthField value={period} onChange={(v) => { setPeriod(v); clearError('period'); }} />
       </Field>
 
       {!isEdit ? (
-        <Field label="Брой месеци" hint="Предплащане за няколко месеца наведнъж (напр. 12 = една година)" error={errors.months}>
+        <Field label={tr('payments.monthsLabel')} hint={tr('payments.monthsHint')} error={errors.months}>
           {/* Дублираният период зависи и от броя месеци, затова редакция тук чисти и неговата грешка. */}
           <Input value={months} onChangeText={(v) => { setMonths(v); clearError('months'); clearError('period'); }} placeholder="1" keyboardType="number-pad" error={!!errors.months} />
         </Field>
       ) : null}
 
-      <Field label={`${multi ? 'Сума на месец' : 'Сума'} * (${currency === 'BGN' ? 'лв.' : '€'})`} error={errors.amount}>
+      <Field label={tr(multi ? 'payments.amountPerMonthLabel' : 'payments.amountLabel', { symbol: currencySymbol(currency) })} error={errors.amount}>
         <Input value={amount} onChangeText={(v) => { setAmount(v); clearError('amount'); }} placeholder="0" keyboardType="decimal-pad" error={!!errors.amount} />
       </Field>
 
       {multi ? (
         <View style={{ backgroundColor: t.primarySoft, borderRadius: radius.md, padding: spacing.lg, marginBottom: spacing.xl }}>
           <Text style={{ fontSize: 13, color: t.textSecondary }}>
-            {monthCount} месеца · {formatPeriod(period)} – {formatPeriod(lastPeriod)}
+            {tr('payments.monthsSummary', { count: monthCount, from: formatPeriod(period), to: formatPeriod(lastPeriod) })}
           </Text>
           <Text style={{ fontSize: 18, fontWeight: '800', color: t.primary, marginTop: 4 }}>
-            Общо: {formatMoney(isNaN(perMonth) ? 0 : perMonth * monthCount, currency)}
+            {tr('payments.total', { amount: formatMoney(isNaN(perMonth) ? 0 : perMonth * monthCount, currency) })}
           </Text>
         </View>
       ) : null}
 
-      <Field label="Статус">
-        <ChipGroup options={PAYMENT_STATUSES.filter((s) => s.value !== 'overdue')} value={status} onChange={setStatus} />
+      <Field label={tr('payments.statusLabel')}>
+        <ChipGroup options={paymentStatusOptions().filter((s) => s.value !== 'overdue')} value={status} onChange={setStatus} />
       </Field>
 
       {status === 'paid' ? (
-        <Field label="Дата на плащане">
+        <Field label={tr('payments.paidDateLabel')}>
           <DateField value={paidDate} onChange={setPaidDate} />
         </Field>
       ) : null}
 
-      <Field label="Начин на плащане">
-        <ChipGroup options={PAYMENT_METHODS} value={method} onChange={setMethod} />
+      <Field label={tr('payments.methodLabel')}>
+        <ChipGroup options={paymentMethodOptions()} value={method} onChange={setMethod} />
       </Field>
 
-      <Field label="Бележки">
-        <Input value={notes} onChangeText={setNotes} placeholder="По избор" multiline />
+      <Field label={tr('payments.notesLabel')}>
+        <Input value={notes} onChangeText={setNotes} placeholder={tr('common.optional')} multiline />
       </Field>
 
       {isEdit && initial ? (
-        <Button label="Изтриване на плащане" variant="danger" onPress={() => onDelete(initial)} fullWidth />
+        <Button label={tr('payments.deletePayment')} variant="danger" onPress={() => onDelete(initial)} fullWidth />
       ) : null}
     </SheetModal>
   );

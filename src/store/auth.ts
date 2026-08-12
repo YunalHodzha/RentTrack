@@ -57,7 +57,7 @@ export const useAuthStore = create<AuthStore>((set) => ({
   },
 
   signUp: async (email, password) => {
-    if (!supabase) return { error: 'Supabase не е конфигуриран.', awaitingConfirmation: false };
+    if (!supabase) return { error: 'Supabase is not configured.', awaitingConfirmation: false };
     // Линкът за потвърждение да върне в приложението (imotnik://#access_token=...),
     // а не към Site URL. Трябва да е добавен в Supabase → Redirect URLs.
     const { data, error } = await supabase.auth.signUp({
@@ -72,7 +72,7 @@ export const useAuthStore = create<AuthStore>((set) => ({
   },
 
   signIn: async (email, password) => {
-    if (!supabase) return { error: 'Supabase не е конфигуриран.', emailNotConfirmed: false };
+    if (!supabase) return { error: 'Supabase is not configured.', emailNotConfirmed: false };
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     return {
       error: error?.message ?? null,
@@ -83,7 +83,7 @@ export const useAuthStore = create<AuthStore>((set) => ({
   },
 
   requestPasswordReset: async (email) => {
-    if (!supabase) return { error: 'Supabase не е конфигуриран.' };
+    if (!supabase) return { error: 'Supabase is not configured.' };
     // createURL дава правилния deep link и в Expo Go (exp://.../--/reset-password),
     // и в dev/production build (imotnik://reset-password). Без водеща наклонена
     // черта в пътя — иначе createURL дава imotnik:///reset-password (тройна
@@ -95,7 +95,7 @@ export const useAuthStore = create<AuthStore>((set) => ({
   },
 
   resendConfirmationEmail: async (email) => {
-    if (!supabase) return { error: 'Supabase не е конфигуриран.' };
+    if (!supabase) return { error: 'Supabase is not configured.' };
     const { error } = await supabase.auth.resend({
       type: 'signup',
       email,

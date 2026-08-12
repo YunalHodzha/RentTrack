@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { View, Text, FlatList, RefreshControl, TouchableOpacity } from 'react-native';
 import { router } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import { eq } from 'drizzle-orm';
 import { db } from '@/db/client';
 import { properties, leases } from '@/db/schema';
@@ -20,10 +21,11 @@ import {
   SheetModal, Field, Input, ChipGroup, SwipeableRow, useTheme, spacing, radius,
 } from '@/components/ui';
 import { useLoadingState } from '@/hooks/use-loading-state';
-import { PROPERTY_TYPES, TYPE_LABELS, TYPE_ICONS, STATUS_LABELS, STATUS_TONE, deleteCascadeWarning } from '@/lib/domain';
+import { TYPE_ICONS, STATUS_TONE, typeLabel, statusLabel, propertyTypeOptions, deleteCascadeWarning } from '@/lib/domain';
 
 export default function PropertiesScreen() {
   const t = useTheme();
+  const { t: tr } = useTranslation();
   const { properties: list, setProperties } = useAppStore();
   const [modalVisible, setModalVisible] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -70,7 +72,7 @@ export default function PropertiesScreen() {
     // проверката пропуска всичко.
     if (!canAddProperty(list.length)) {
       setModalVisible(false);
-      toast.error('Достигнат е лимитът на безплатния план');
+      toast.error(tr('properties.limitReached'));
       return;
     }
     // Затваряме модала и в двата случая (RN Modal крие toast-а отдолу), за да е
@@ -80,12 +82,12 @@ export default function PropertiesScreen() {
       await loadProperties();
       // Верижно CTA: следващата логична стъпка е договор — водим към новия имот
       // (там е секцията за договор). Дискретно, в toast-а, без насилствена навигация.
-      toast.success('Имотът е добавен', {
-        label: 'Добави договор',
+      toast.success(tr('properties.added'), {
+        label: tr('properties.addLeaseCta'),
         onPress: () => router.push(`/property/${data.id}`),
       });
     } catch {
-      toast.error('Неуспешно добавяне на имота');
+      toast.error(tr('properties.addFailed'));
     } finally {
       setModalVisible(false);
     }
@@ -101,22 +103,22 @@ export default function PropertiesScreen() {
       const propertyLeases = await db.select().from(leases)
         .where(ownedAndLive(leases, uid, eq(leases.propertyId, item.id)));
       if (propertyLeases.some((l) => l.status === 'active')) {
-        toast.error('Изтриването е блокирано: има активен договор');
+        toast.error(tr('common.deleteBlockedActiveLease'));
         return false;
       }
-      const base = `Сигурни ли сте, че искате да изтриете „${item.name}“?`;
+      const base = tr('properties.deleteConfirm', { name: item.name });
       const ok = await confirm({
-        title: 'Изтриване на имот',
+        title: tr('properties.deleteTitle'),
         message: propertyLeases.length > 0 ? `${base} ${deleteCascadeWarning(item.name)}` : base,
-        confirmLabel: 'Изтрий',
+        confirmLabel: tr('common.delete'),
         tone: 'danger',
       });
       if (!ok) return false;
       await softDeleteProperty(db, item.id);
-      toast.success('Имотът е изтрит');
+      toast.success(tr('properties.deleted'));
       return true;
     } catch {
-      toast.error('Неуспешно изтриране на имота');
+      toast.error(tr('properties.deleteFailed'));
       return false;
     }
   }
@@ -139,9 +141,9 @@ export default function PropertiesScreen() {
           <View style={{ flex: 1, marginLeft: spacing.md }}>
             <Text style={{ fontSize: 16, fontWeight: '700', color: t.text }} numberOfLines={1}>{item.name}</Text>
             {item.address ? <Text style={{ fontSize: 13, color: t.textSecondary, marginTop: 2 }} numberOfLines={1}>{item.address}</Text> : null}
-            <Text style={{ fontSize: 12, color: t.textMuted, marginTop: 3 }}>{TYPE_LABELS[item.type] ?? item.type}</Text>
+            <Text style={{ fontSize: 12, color: t.textMuted, marginTop: 3 }}>{typeLabel(item.type)}</Text>
           </View>
-          <Badge label={STATUS_LABELS[item.status]} tone={STATUS_TONE[item.status]} />
+          <Badge label={statusLabel(item.status)} tone={STATUS_TONE[item.status]} />
         </View>
       </Card>
     </SwipeableRow>
@@ -149,10 +151,10 @@ export default function PropertiesScreen() {
 
   return (
     <Screen>
-      <Header title="Имоти" subtitle={`${list.length} ${list.length === 1 ? 'имот' : 'имота'}`} />
+      <Header title={tr('properties.title')} subtitle={tr('common.propertiesCount', { count: list.length })} />
 
       {error && list.length === 0 ? (
-        <ErrorState message="Имотите не можаха да се заредят." onRetry={loadProperties} />
+        <ErrorState message={tr('properties.loadFailed')} onRetry={loadProperties} />
       ) : phase === 'skeleton' ? (
         <ListSkeleton />
       ) : phase === 'pending' ? null : (
@@ -180,12 +182,12 @@ export default function PropertiesScreen() {
               list.length === 0 ? (
                 <EmptyState
                   icon="🏠"
-                  title="Все още няма имоти"
-                  message="Добавете първия си имот, за да започнете."
-                  action={<Button label="Добави имот" onPress={() => setModalVisible(true)} />}
+                  title={tr('properties.emptyTitle')}
+                  message={tr('properties.emptyMessage')}
+                  action={<Button label={tr('properties.addProperty')} onPress={() => setModalVisible(true)} />}
                 />
               ) : (
-                <EmptyState icon="🔍" title="Няма съвпадения" message="Опитайте друго търсене или променете филтрите." />
+                <EmptyState icon="🔍" title={tr('properties.noMatchesTitle')} message={tr('properties.noMatchesMessage')} />
               )
             }
           />
@@ -208,30 +210,31 @@ function PropertyFilters({ query, onQuery, status, onStatus, type, onType }: {
   onType: (v: 'all' | Property['type']) => void;
 }) {
   const t = useTheme();
+  const { t: tr } = useTranslation();
   // Свити по подразбиране — статус/тип чиповете заемаха половин екран постоянно.
   // Търсенето остава видимо (компактно, един ред); зад „Филтри" стоят чиповете.
   const [expanded, setExpanded] = useState(false);
   const statusOptions: { value: 'all' | Property['status']; label: string }[] = [
-    { value: 'all', label: 'Всички' },
-    { value: 'free', label: STATUS_LABELS.free },
-    { value: 'rented', label: STATUS_LABELS.rented },
-    { value: 'unavailable', label: STATUS_LABELS.unavailable },
+    { value: 'all', label: tr('common.all') },
+    { value: 'free', label: statusLabel('free') },
+    { value: 'rented', label: statusLabel('rented') },
+    { value: 'unavailable', label: statusLabel('unavailable') },
   ];
   const typeOptions: { value: 'all' | Property['type']; label: string }[] = [
-    { value: 'all', label: 'Всички' },
-    ...PROPERTY_TYPES.map((v) => ({ value: v, label: TYPE_LABELS[v] })),
+    { value: 'all', label: tr('common.all') },
+    ...propertyTypeOptions(),
   ];
   const activeCount = (status !== 'all' ? 1 : 0) + (type !== 'all' ? 1 : 0);
   return (
     <View style={{ paddingHorizontal: spacing.xl, paddingBottom: spacing.md, gap: spacing.md }}>
       <View style={{ flexDirection: 'row', gap: spacing.md, alignItems: 'center' }}>
         <View style={{ flex: 1 }}>
-          <Input value={query} onChangeText={onQuery} placeholder="Търсене по име или адрес" autoCapitalize="none" />
+          <Input value={query} onChangeText={onQuery} placeholder={tr('properties.searchPlaceholder')} autoCapitalize="none" />
         </View>
         <TouchableOpacity
           onPress={() => setExpanded((v) => !v)}
           accessibilityRole="button"
-          accessibilityLabel={expanded ? 'Скрий филтрите' : 'Покажи филтрите'}
+          accessibilityLabel={expanded ? tr('properties.hideFiltersA11y') : tr('properties.showFiltersA11y')}
           style={{
             flexDirection: 'row', alignItems: 'center', gap: spacing.xs,
             paddingHorizontal: 14, paddingVertical: 12, borderRadius: radius.md,
@@ -239,7 +242,7 @@ function PropertyFilters({ query, onQuery, status, onStatus, type, onType }: {
             borderWidth: 1, borderColor: activeCount > 0 ? t.primary : t.inputBorder,
           }}>
           <Text style={{ fontSize: 14, fontWeight: '700', color: activeCount > 0 ? t.onPrimary : t.text }}>
-            Филтри{activeCount > 0 ? ` (${activeCount})` : ''}
+            {tr('properties.filters')}{activeCount > 0 ? ` (${activeCount})` : ''}
           </Text>
           <Text style={{ fontSize: 12, fontWeight: '800', color: activeCount > 0 ? t.onPrimary : t.textMuted }}>{expanded ? '▾' : '▸'}</Text>
         </TouchableOpacity>
@@ -260,6 +263,7 @@ function AddPropertyModal({ visible, onClose, onSave }: {
   onClose: () => void;
   onSave: (data: NewProperty) => void;
 }) {
+  const { t: tr } = useTranslation();
   const [name, setName] = useState('');
   const [address, setAddress] = useState('');
   const [type, setType] = useState<NewProperty['type']>('apartment');
@@ -269,7 +273,7 @@ function AddPropertyModal({ visible, onClose, onSave }: {
   function reset() { setName(''); setAddress(''); setType('apartment'); setNotes(''); setNameError(undefined); }
 
   function handleSave() {
-    if (!name.trim()) { setNameError('Въведете име'); return; }
+    if (!name.trim()) { setNameError(tr('validation.enterName')); return; }
     onSave({ id: generateId(), name: name.trim(), address: address.trim() || null, type, status: 'free', notes: notes.trim() || null, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
     reset();
   }
@@ -277,18 +281,18 @@ function AddPropertyModal({ visible, onClose, onSave }: {
   function handleClose() { reset(); onClose(); }
 
   return (
-    <SheetModal visible={visible} onClose={handleClose} onSave={handleSave} title="Нов имот">
-      <Field label="Име *" error={nameError}>
-        <Input value={name} onChangeText={(v) => { setName(v); setNameError(undefined); }} placeholder="напр. Ап. 3, ул. Осма" error={!!nameError} />
+    <SheetModal visible={visible} onClose={handleClose} onSave={handleSave} title={tr('properties.newProperty')}>
+      <Field label={tr('properties.nameLabel')} error={nameError}>
+        <Input value={name} onChangeText={(v) => { setName(v); setNameError(undefined); }} placeholder={tr('properties.namePlaceholder')} error={!!nameError} />
       </Field>
-      <Field label="Адрес">
-        <Input value={address} onChangeText={setAddress} placeholder="По избор" />
+      <Field label={tr('properties.addressLabel')}>
+        <Input value={address} onChangeText={setAddress} placeholder={tr('common.optional')} />
       </Field>
-      <Field label="Тип">
-        <ChipGroup options={PROPERTY_TYPES.map((v) => ({ value: v, label: TYPE_LABELS[v] }))} value={type} onChange={setType} />
+      <Field label={tr('properties.typeLabel')}>
+        <ChipGroup options={propertyTypeOptions()} value={type} onChange={setType} />
       </Field>
-      <Field label="Бележки">
-        <Input value={notes} onChangeText={setNotes} placeholder="По избор" multiline />
+      <Field label={tr('properties.notesLabel')}>
+        <Input value={notes} onChangeText={setNotes} placeholder={tr('common.optional')} multiline />
       </Field>
     </SheetModal>
   );

@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { View, Text, TouchableOpacity } from 'react-native';
 import { format } from 'date-fns';
+import { useTranslation } from 'react-i18next';
 import type { Tenant, Property } from '@/db/schema';
 import {
   SheetModal, Field, Input, ChipGroup, Button, DateField,
   useTheme, spacing, radius,
 } from '@/components/ui';
-import { TYPE_LABELS, type Currency } from '@/lib/domain';
+import { typeLabel, type Currency } from '@/lib/domain';
 import type { NewLeaseInput } from '@/services/leases';
 
 /**
@@ -45,6 +46,7 @@ export type LeaseFormModalProps = PickTenantProps | PickPropertyProps;
 
 export function LeaseFormModal(props: LeaseFormModalProps) {
   const t = useTheme();
+  const { t: tr } = useTranslation();
 
   // Subject: единият край е фиксиран от точката на влизане, другият се избира.
   const [selectedTenantId, setSelectedTenantId] = useState<string | null>(
@@ -79,7 +81,7 @@ export function LeaseFormModal(props: LeaseFormModalProps) {
 
   async function handleCreateTenant() {
     if (props.mode !== 'pickTenant') return;
-    if (!newName.trim()) { setErrors((e) => ({ ...e, newName: 'Въведете име' })); return; }
+    if (!newName.trim()) { setErrors((e) => ({ ...e, newName: tr('validation.enterName') })); return; }
     setCreating(true);
     try {
       const tenant = await props.onCreateTenant({ name: newName.trim(), phone: newPhone.trim() || null });
@@ -89,7 +91,7 @@ export function LeaseFormModal(props: LeaseFormModalProps) {
       resetNewTenant();
     } catch {
       // Toast не се вижда над отворен SheetModal, затова грешката е inline.
-      setErrors((e) => ({ ...e, newName: 'Неуспешно добавяне на наемател' }));
+      setErrors((e) => ({ ...e, newName: tr('leases.addTenantFailed') }));
     } finally {
       setCreating(false);
     }
@@ -97,14 +99,14 @@ export function LeaseFormModal(props: LeaseFormModalProps) {
 
   function handleSave() {
     const next: typeof errors = {};
-    if (props.mode === 'pickTenant' && !selectedTenantId) next.subject = 'Изберете наемател';
-    if (props.mode === 'pickProperty' && !selectedPropertyId) next.subject = 'Изберете имот';
+    if (props.mode === 'pickTenant' && !selectedTenantId) next.subject = tr('validation.selectTenant');
+    if (props.mode === 'pickProperty' && !selectedPropertyId) next.subject = tr('validation.selectProperty');
     const amount = parseFloat(rentAmount);
-    if (!rentAmount || isNaN(amount) || amount <= 0) next.amount = 'Въведете валидна сума';
+    if (!rentAmount || isNaN(amount) || amount <= 0) next.amount = tr('validation.enterValidAmount');
     const day = parseInt(paymentDay, 10);
-    if (isNaN(day) || day < 1 || day > 31) next.day = 'Денят трябва да е между 1 и 31';
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate)) next.startDate = 'Изберете начална дата';
-    if (endDate && endDate < startDate) next.endDate = 'Крайната дата не може да е преди началната';
+    if (isNaN(day) || day < 1 || day > 31) next.day = tr('validation.dayRange');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate)) next.startDate = tr('validation.selectStartDate');
+    if (endDate && endDate < startDate) next.endDate = tr('validation.endBeforeStart');
     if (Object.values(next).some(Boolean)) { setErrors(next); return; }
     const deposit = depositAmount ? parseFloat(depositAmount) : null;
     props.onSave({
@@ -121,9 +123,9 @@ export function LeaseFormModal(props: LeaseFormModalProps) {
   }
 
   return (
-    <SheetModal visible onClose={props.onClose} onSave={handleSave} title="Нов договор">
+    <SheetModal visible onClose={props.onClose} onSave={handleSave} title={tr('leases.newLease')}>
       {props.mode === 'pickTenant' ? (
-        <Field label="Наемател *" error={errors.subject}>
+        <Field label={tr('leases.tenantLabel')} error={errors.subject}>
           <View style={{ gap: spacing.sm }}>
             {tenantList.map((tenant) => {
               const active = selectedTenantId === tenant.id;
@@ -144,19 +146,19 @@ export function LeaseFormModal(props: LeaseFormModalProps) {
             })}
 
             {tenantList.length === 0 && !showNewTenant ? (
-              <Text style={{ color: t.textSecondary, fontSize: 14 }}>Все още няма наематели. Добавете нов по-долу.</Text>
+              <Text style={{ color: t.textSecondary, fontSize: 14 }}>{tr('leases.noTenantsYet')}</Text>
             ) : null}
 
             {showNewTenant ? (
               <View style={{ backgroundColor: t.inputBg, borderRadius: radius.md, padding: 14, borderWidth: 1, borderColor: t.inputBorder, gap: spacing.sm }}>
-                <Input value={newName} onChangeText={(v) => { setNewName(v); clearError('newName'); }} placeholder="Име на наемателя *" error={!!errors.newName} />
+                <Input value={newName} onChangeText={(v) => { setNewName(v); clearError('newName'); }} placeholder={tr('leases.newTenantNamePlaceholder')} error={!!errors.newName} />
                 {errors.newName ? (
                   <Text accessibilityRole="alert" style={{ fontSize: 12, fontWeight: '600', color: t.danger }}>{errors.newName}</Text>
                 ) : null}
-                <Input value={newPhone} onChangeText={setNewPhone} placeholder="Телефон (по избор)" keyboardType="phone-pad" />
+                <Input value={newPhone} onChangeText={setNewPhone} placeholder={tr('leases.newTenantPhonePlaceholder')} keyboardType="phone-pad" />
                 <View style={{ flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xs }}>
-                  <Button label="Откажи" variant="secondary" onPress={resetNewTenant} style={{ flex: 1 }} />
-                  <Button label={creating ? 'Добавяне…' : 'Добави'} onPress={handleCreateTenant} disabled={creating} style={{ flex: 1 }} />
+                  <Button label={tr('leases.cancelNewTenant')} variant="secondary" onPress={resetNewTenant} style={{ flex: 1 }} />
+                  <Button label={creating ? tr('leases.adding') : tr('common.add')} onPress={handleCreateTenant} disabled={creating} style={{ flex: 1 }} />
                 </View>
               </View>
             ) : (
@@ -167,17 +169,17 @@ export function LeaseFormModal(props: LeaseFormModalProps) {
                   padding: 14, borderRadius: radius.md, alignItems: 'center',
                   borderWidth: 1, borderColor: t.primary, borderStyle: 'dashed',
                 }}>
-                <Text style={{ color: t.primary, fontWeight: '700', fontSize: 15 }}>+ Нов наемател</Text>
+                <Text style={{ color: t.primary, fontWeight: '700', fontSize: 15 }}>{tr('leases.newTenantButton')}</Text>
               </TouchableOpacity>
             )}
           </View>
         </Field>
       ) : (
-        <Field label="Имот *" error={errors.subject}>
+        <Field label={tr('leases.propertyLabel')} error={errors.subject}>
           <View style={{ gap: spacing.sm }}>
             {props.properties.map((property) => {
               const active = selectedPropertyId === property.id;
-              const sub = [TYPE_LABELS[property.type] ?? property.type, property.address].filter(Boolean).join(' · ');
+              const sub = [typeLabel(property.type), property.address].filter(Boolean).join(' · ');
               return (
                 <TouchableOpacity
                   key={property.id}
@@ -196,40 +198,40 @@ export function LeaseFormModal(props: LeaseFormModalProps) {
 
             {props.properties.length === 0 ? (
               <Text style={{ color: t.textSecondary, fontSize: 14 }}>
-                Няма свободни имоти. Всички имоти вече имат активен договор — добавете нов имот или приключете съществуващ договор.
+                {tr('leases.noFreeProperties')}
               </Text>
             ) : null}
           </View>
         </Field>
       )}
 
-      <Field label="Наемна сума *" error={errors.amount}>
+      <Field label={tr('leases.rentAmountLabel')} error={errors.amount}>
         <Input value={rentAmount} onChangeText={(v) => { setRentAmount(v); clearError('amount'); }} placeholder="0" keyboardType="decimal-pad" error={!!errors.amount} />
       </Field>
 
-      <Field label="Валута">
+      <Field label={tr('leases.currencyLabel')}>
         <ChipGroup options={[{ value: 'EUR', label: 'EUR €' }, { value: 'BGN', label: 'BGN лв.' }]} value={currency} onChange={setCurrency} />
       </Field>
 
-      <Field label="Ден за плащане *" hint="Число от 1 до 31" error={errors.day}>
+      <Field label={tr('leases.paymentDayLabel')} hint={tr('leases.paymentDayHint')} error={errors.day}>
         <Input value={paymentDay} onChangeText={(v) => { setPaymentDay(v); clearError('day'); }} placeholder="1" keyboardType="number-pad" error={!!errors.day} />
       </Field>
 
-      <Field label="Начална дата *" error={errors.startDate}>
+      <Field label={tr('leases.startDateLabel')} error={errors.startDate}>
         {/* Крайната дата зависи от началната, затова редакция тук чисти и нейната грешка. */}
         <DateField value={startDate} onChange={(v) => { setStartDate(v); clearError('startDate'); clearError('endDate'); }} />
       </Field>
 
-      <Field label="Крайна дата" hint="По избор — за срочен договор; справките очакват плащания само до този месец" error={errors.endDate}>
-        <DateField value={endDate} onChange={(v) => { setEndDate(v); clearError('endDate'); }} onClear={() => { setEndDate(null); clearError('endDate'); }} placeholder="По избор" />
+      <Field label={tr('leases.endDateLabel')} hint={tr('leases.endDateHint')} error={errors.endDate}>
+        <DateField value={endDate} onChange={(v) => { setEndDate(v); clearError('endDate'); }} onClear={() => { setEndDate(null); clearError('endDate'); }} placeholder={tr('common.optional')} />
       </Field>
 
-      <Field label="Депозит">
-        <Input value={depositAmount} onChangeText={setDepositAmount} placeholder="По избор" keyboardType="decimal-pad" />
+      <Field label={tr('leases.depositLabel')}>
+        <Input value={depositAmount} onChangeText={setDepositAmount} placeholder={tr('common.optional')} keyboardType="decimal-pad" />
       </Field>
 
-      <Field label="Бележки">
-        <Input value={notes} onChangeText={setNotes} placeholder="По избор" multiline />
+      <Field label={tr('leases.notesLabel')}>
+        <Input value={notes} onChangeText={setNotes} placeholder={tr('common.optional')} multiline />
       </Field>
     </SheetModal>
   );

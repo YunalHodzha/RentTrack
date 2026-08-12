@@ -17,9 +17,9 @@ import { useAuthStore } from '@/store/auth';
  *   3. signOut → auth gate-ът връща екрана за вход.
  */
 export async function deleteAccount(): Promise<{ error: string | null }> {
-  if (!isSupabaseConfigured) return { error: 'Supabase не е конфигуриран.' };
+  if (!isSupabaseConfigured) return { error: 'Supabase is not configured.' };
   const userId = useAuthStore.getState().user?.id;
-  if (!userId) return { error: 'Няма активна сесия.' };
+  if (!userId) return { error: 'No active session.' };
 
   return withSyncPaused(async () => {
     const { error } = await requireSupabase().rpc('delete_my_account');

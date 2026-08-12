@@ -1,3 +1,5 @@
+import { t } from 'i18next';
+
 /**
  * „Първи стъпки" — лек onboarding за нов потребител (Phase 4.6). Чиста логика:
  * стъпките се извличат от реалните бройки ЖИВИ редове (подавай данни, заредени
@@ -19,9 +21,9 @@ export interface OnboardingStep {
 
 export function onboardingSteps(counts: OnboardingCounts): OnboardingStep[] {
   return [
-    { key: 'property', title: 'Добавете имот', done: counts.properties > 0 },
-    { key: 'lease', title: 'Свържете наемател с договор', done: counts.leases > 0 },
-    { key: 'payment', title: 'Запишете първото плащане', done: counts.payments > 0 },
+    { key: 'property', title: t('onboarding.stepProperty'), done: counts.properties > 0 },
+    { key: 'lease', title: t('onboarding.stepLease'), done: counts.leases > 0 },
+    { key: 'payment', title: t('onboarding.stepPayment'), done: counts.payments > 0 },
   ];
 }
 

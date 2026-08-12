@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { View, Text, ScrollView } from 'react-native';
 import { Stack } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import {
   Screen, Card, SectionTitle, Button, Skeleton, EmptyState, ErrorState, useTheme, spacing, radius, toneColors,
 } from '@/components/ui';
@@ -10,6 +11,7 @@ import { generateMonthlyReport, generateYearlyReport, type MonthlyReport, type Y
 
 export default function ReportsScreen() {
   const t = useTheme();
+  const { t: tr } = useTranslation();
   const [view, setView] = useState<'yearly' | 'monthly'>('yearly');
   const [year, setYear] = useState(new Date().getFullYear());
   const [month, setMonth] = useState(`${year}-${String(new Date().getMonth() + 1).padStart(2, '0')}`);
@@ -51,8 +53,8 @@ export default function ReportsScreen() {
     <>
       <Stack.Screen
         options={{
-          title: 'Справки',
-          headerBackTitle: 'Назад',
+          title: tr('reports.title'),
+          headerBackTitle: tr('common.back'),
           headerStyle: { backgroundColor: t.card },
           headerTintColor: t.primary,
           headerTitleStyle: { color: t.text, fontWeight: '800' },
@@ -64,13 +66,13 @@ export default function ReportsScreen() {
           {/* View selector */}
           <View style={{ flexDirection: 'row', gap: spacing.md, marginBottom: spacing.lg }}>
             <Button
-              label="Годишно"
+              label={tr('reports.yearly')}
               variant={view === 'yearly' ? 'primary' : 'secondary'}
               onPress={() => { setView('yearly'); setError(false); }}
               fullWidth
             />
             <Button
-              label="Месечно"
+              label={tr('reports.monthly')}
               variant={view === 'monthly' ? 'primary' : 'secondary'}
               onPress={() => { setView('monthly'); setError(false); }}
               fullWidth
@@ -98,22 +100,22 @@ export default function ReportsScreen() {
                 />
               </View>
 
-              <Button label="Зареди справка" onPress={loadYearlyReport} fullWidth style={{ marginBottom: spacing.lg }} />
+              <Button label={tr('reports.loadReport')} onPress={loadYearlyReport} fullWidth style={{ marginBottom: spacing.lg }} />
 
               {error ? (
-                <ErrorState message="Справката не можа да се зареди." onRetry={loadYearlyReport} />
+                <ErrorState message={tr('reports.loadFailed')} onRetry={loadYearlyReport} />
               ) : showLoading ? (
                 <ReportSkeleton />
               ) : yearlyData ? (
                 <>
-                  <SectionTitle>Годишно резюме {year}</SectionTitle>
+                  <SectionTitle>{tr('reports.yearlySummary', { year })}</SectionTitle>
                   <Card style={{ marginBottom: spacing.lg }}>
-                    <StatRow label="Очакван доход" value={formatMoney(yearlyData.totalIncome)} />
-                    <StatRow label="Събрано" value={formatMoney(yearlyData.totalCollected)} tone="success" />
-                    <StatRow label="Дължимо" value={formatMoney(yearlyData.totalOutstanding)} tone={yearlyData.totalOutstanding > 0 ? 'warning' : 'success'} />
+                    <StatRow label={tr('reports.expectedIncome')} value={formatMoney(yearlyData.totalIncome)} />
+                    <StatRow label={tr('reports.collected')} value={formatMoney(yearlyData.totalCollected)} tone="success" />
+                    <StatRow label={tr('reports.outstanding')} value={formatMoney(yearlyData.totalOutstanding)} tone={yearlyData.totalOutstanding > 0 ? 'warning' : 'success'} />
                   </Card>
 
-                  <SectionTitle>По месеци</SectionTitle>
+                  <SectionTitle>{tr('reports.byMonth')}</SectionTitle>
                   {yearlyData.months.map((monthReport) => (
                     <Card key={monthReport.period} style={{ marginBottom: spacing.md }}>
                       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.md }}>
@@ -125,7 +127,7 @@ export default function ReportsScreen() {
                             {formatMoney(monthReport.collected)} / {formatMoney(monthReport.income)}
                           </Text>
                           <Text style={{ fontSize: 12, color: t.textMuted, marginTop: 2 }}>
-                            {monthReport.outstanding > 0 ? `Дължимо: ${formatMoney(monthReport.outstanding)}` : 'Събрано'}
+                            {monthReport.outstanding > 0 ? tr('reports.outstandingAmount', { amount: formatMoney(monthReport.outstanding) }) : tr('reports.collected')}
                           </Text>
                         </View>
                       </View>
@@ -133,7 +135,7 @@ export default function ReportsScreen() {
                   ))}
                 </>
               ) : (
-                <EmptyState icon="📊" title="Изберете година" message="Изберете година със стрелките и натиснете „Зареди справка“." />
+                <EmptyState icon="📊" title={tr('reports.pickYearTitle')} message={tr('reports.pickYearMessage')} />
               )}
             </>
           ) : (
@@ -167,22 +169,22 @@ export default function ReportsScreen() {
                 />
               </View>
 
-              <Button label="Зареди справка" onPress={loadMonthlyReport} fullWidth style={{ marginBottom: spacing.lg }} />
+              <Button label={tr('reports.loadReport')} onPress={loadMonthlyReport} fullWidth style={{ marginBottom: spacing.lg }} />
 
               {error ? (
-                <ErrorState message="Справката не можа да се зареди." onRetry={loadMonthlyReport} />
+                <ErrorState message={tr('reports.loadFailed')} onRetry={loadMonthlyReport} />
               ) : showLoading ? (
                 <ReportSkeleton />
               ) : monthlyData ? (
                 <>
-                  <SectionTitle>Месечно резюме</SectionTitle>
+                  <SectionTitle>{tr('reports.monthlySummary')}</SectionTitle>
                   <Card style={{ marginBottom: spacing.lg }}>
-                    <StatRow label="Очакван доход" value={formatMoney(monthlyData.income)} />
-                    <StatRow label="Събрано" value={formatMoney(monthlyData.collected)} tone="success" />
-                    <StatRow label="Дължимо" value={formatMoney(monthlyData.outstanding)} tone={monthlyData.outstanding > 0 ? 'warning' : 'success'} />
+                    <StatRow label={tr('reports.expectedIncome')} value={formatMoney(monthlyData.income)} />
+                    <StatRow label={tr('reports.collected')} value={formatMoney(monthlyData.collected)} tone="success" />
+                    <StatRow label={tr('reports.outstanding')} value={formatMoney(monthlyData.outstanding)} tone={monthlyData.outstanding > 0 ? 'warning' : 'success'} />
                   </Card>
 
-                  <SectionTitle>По имоти</SectionTitle>
+                  <SectionTitle>{tr('reports.byProperty')}</SectionTitle>
                   {monthlyData.propertyBreakdown.map((prop) => (
                     <Card key={prop.propertyId} style={{ marginBottom: spacing.md }}>
                       <View style={{ marginBottom: spacing.md }}>
@@ -190,14 +192,14 @@ export default function ReportsScreen() {
                           {prop.propertyName}
                         </Text>
                       </View>
-                      <StatRow label="Наем" value={formatMoney(prop.rentAmount)} />
-                      <StatRow label="Събрано" value={formatMoney(prop.collected)} tone="success" />
-                      <StatRow label="Дължимо" value={formatMoney(prop.outstanding)} tone={prop.outstanding > 0 ? 'warning' : 'success'} />
+                      <StatRow label={tr('reports.rent')} value={formatMoney(prop.rentAmount)} />
+                      <StatRow label={tr('reports.collected')} value={formatMoney(prop.collected)} tone="success" />
+                      <StatRow label={tr('reports.outstanding')} value={formatMoney(prop.outstanding)} tone={prop.outstanding > 0 ? 'warning' : 'success'} />
                     </Card>
                   ))}
                 </>
               ) : (
-                <EmptyState icon="📊" title="Изберете месец" message="Изберете месец със стрелките и натиснете „Зареди справка“." />
+                <EmptyState icon="📊" title={tr('reports.pickMonthTitle')} message={tr('reports.pickMonthMessage')} />
               )}
             </>
           )}

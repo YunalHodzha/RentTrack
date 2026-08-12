@@ -17,7 +17,7 @@ export function currentUserId(): string | null {
  */
 export function requireUserId(): string {
   const uid = currentUserId();
-  if (!uid) throw new Error('Запис без вписан потребител е блокиран.');
+  if (!uid) throw new Error('Write without a signed-in user is blocked.');
   return uid;
 }
 

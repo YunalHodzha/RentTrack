@@ -8,8 +8,10 @@ import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/d
 import ReanimatedSwipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
 import ReAnimated, { useSharedValue, useAnimatedStyle, withTiming, runOnJS } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTranslation } from 'react-i18next';
+import i18n from '@/i18n';
 import { useTheme, toneColors, spacing, radius, shadow, type Theme, type Tone } from '@/theme';
-import { formatDate, formatPeriod, BG_MONTHS } from '@/lib/domain';
+import { formatDate, formatPeriod, monthNames } from '@/lib/domain';
 import { useToastStore, type ToastItem, type ToastType } from '@/store/toast';
 import { useConfirmStore, type ConfirmRequest } from '@/store/confirm';
 
@@ -98,7 +100,7 @@ export function Card({ children, style, onPress }: { children: React.ReactNode; 
  * редът се анимира навън (височина+прозрачност) и накрая се вика `onDeleted`
  * (обикновено reload на списъка); при `false` действието се прибира обратно.
  */
-export function SwipeableRow({ children, onDelete, onDeleted, deleteLabel = 'Изтрий', gap = spacing.md }: {
+export function SwipeableRow({ children, onDelete, onDeleted, deleteLabel, gap = spacing.md }: {
   children: React.ReactNode;
   onDelete: () => Promise<boolean>;
   onDeleted: () => void;
@@ -107,6 +109,8 @@ export function SwipeableRow({ children, onDelete, onDeleted, deleteLabel = 'И�
   gap?: number;
 }) {
   const t = useTheme();
+  const { t: tr } = useTranslation();
+  const label = deleteLabel ?? tr('common.delete');
   const swipeRef = useRef<SwipeableMethods | null>(null);
   const busyRef = useRef(false);
   const rowHeight = useSharedValue(0);
@@ -148,12 +152,12 @@ export function SwipeableRow({ children, onDelete, onDeleted, deleteLabel = 'И�
             activeOpacity={0.8}
             onPress={handleDelete}
             accessibilityRole="button"
-            accessibilityLabel={deleteLabel}
+            accessibilityLabel={label}
             style={{
               width: 92, marginLeft: spacing.md, borderRadius: radius.lg,
               backgroundColor: t.danger, alignItems: 'center', justifyContent: 'center',
             }}>
-            <Text style={{ color: '#FFFFFF', fontSize: 14, fontWeight: '800' }}>{deleteLabel}</Text>
+            <Text style={{ color: '#FFFFFF', fontSize: 14, fontWeight: '800' }}>{label}</Text>
           </TouchableOpacity>
         )}>
         {children}
@@ -329,6 +333,7 @@ export function Input(props: TextInputProps & { multiline?: boolean; error?: boo
 /** Поле за парола със текстов бутон „Покажи/Скрий" (проектът няма иконна библиотека). */
 export function PasswordInput(props: TextInputProps & { error?: boolean }) {
   const t = useTheme();
+  const { t: tr } = useTranslation();
   const [visible, setVisible] = useState(false);
   return (
     <View style={{ position: 'relative' }}>
@@ -337,10 +342,10 @@ export function PasswordInput(props: TextInputProps & { error?: boolean }) {
         onPress={() => setVisible((v) => !v)}
         hitSlop={8}
         accessibilityRole="button"
-        accessibilityLabel={visible ? 'Скрий паролата' : 'Покажи паролата'}
+        accessibilityLabel={visible ? tr('common.hidePasswordA11y') : tr('common.showPasswordA11y')}
         style={{ position: 'absolute', right: 12, top: 0, bottom: 0, justifyContent: 'center' }}>
         <Text style={{ fontSize: 13, fontWeight: '700', color: t.primary }}>
-          {visible ? 'Скрий' : 'Покажи'}
+          {visible ? tr('common.hidePassword') : tr('common.showPassword')}
         </Text>
       </Pressable>
     </View>
@@ -414,6 +419,7 @@ function PickerTrigger({ text, filled, onPress, onClear }: {
   onClear?: () => void;
 }) {
   const t = useTheme();
+  const { t: tr } = useTranslation();
   return (
     <Pressable
       onPress={() => { Keyboard.dismiss(); onPress(); }}
@@ -425,7 +431,7 @@ function PickerTrigger({ text, filled, onPress, onClear }: {
       }}>
       <Text style={{ fontSize: 16, color: filled ? t.text : t.textMuted }}>{text}</Text>
       {onClear && filled ? (
-        <TouchableOpacity onPress={onClear} hitSlop={10} accessibilityRole="button" accessibilityLabel="Изчисти">
+        <TouchableOpacity onPress={onClear} hitSlop={10} accessibilityRole="button" accessibilityLabel={tr('common.clear')}>
           <Text style={{ fontSize: 15, color: t.textMuted, fontWeight: '700' }}>✕</Text>
         </TouchableOpacity>
       ) : (
@@ -435,7 +441,7 @@ function PickerTrigger({ text, filled, onPress, onClear }: {
   );
 }
 
-export function DateField({ value, onChange, onClear, placeholder = 'Изберете дата' }: {
+export function DateField({ value, onChange, onClear, placeholder }: {
   value: string | null;
   /** Винаги получава валидно 'yyyy-MM-dd'; изчистването минава през `onClear`. */
   onChange: (value: string) => void;
@@ -444,6 +450,7 @@ export function DateField({ value, onChange, onClear, placeholder = 'Избер�
   placeholder?: string;
 }) {
   const t = useTheme();
+  const { t: tr } = useTranslation();
   // iOS: чернова в долния лист — commit чак на „Готово", backdrop = отказ.
   const [draft, setDraft] = useState<Date | null>(null);
 
@@ -463,7 +470,7 @@ export function DateField({ value, onChange, onClear, placeholder = 'Избер�
 
   return (
     <>
-      <PickerTrigger text={value ? formatDate(value) : placeholder} filled={!!value} onPress={open} onClear={onClear} />
+      <PickerTrigger text={value ? formatDate(value) : (placeholder ?? tr('ui.pickDate'))} filled={!!value} onPress={open} onClear={onClear} />
       {draft ? (
         <Modal transparent animationType="fade" visible onRequestClose={() => setDraft(null)}>
           <Pressable
@@ -479,11 +486,11 @@ export function DateField({ value, onChange, onClear, placeholder = 'Избер�
                 value={draft}
                 mode="date"
                 display="spinner"
-                locale="bg-BG"
+                locale={i18n.language?.startsWith('bg') ? 'bg-BG' : 'en-US'}
                 themeVariant={t.isDark ? 'dark' : 'light'}
                 onChange={(_event, date) => { if (date) setDraft(date); }}
               />
-              <Button label="Готово" onPress={() => { onChange(toISODate(draft)); setDraft(null); }} fullWidth />
+              <Button label={tr('common.done')} onPress={() => { onChange(toISODate(draft)); setDraft(null); }} fullWidth />
             </Pressable>
           </Pressable>
         </Modal>
@@ -498,6 +505,7 @@ export function MonthField({ value, onChange }: {
   onChange: (value: string) => void;
 }) {
   const t = useTheme();
+  const { t: tr } = useTranslation();
   const [open, setOpen] = useState(false);
   const [year, setYear] = useState(() => new Date().getFullYear());
 
@@ -510,7 +518,7 @@ export function MonthField({ value, onChange }: {
   return (
     <>
       <PickerTrigger
-        text={/^\d{4}-\d{2}$/.test(value) ? formatPeriod(value) : 'Изберете месец'}
+        text={/^\d{4}-\d{2}$/.test(value) ? formatPeriod(value) : tr('ui.pickMonth')}
         filled={/^\d{4}-\d{2}$/.test(value)}
         onPress={handleOpen}
       />
@@ -526,16 +534,16 @@ export function MonthField({ value, onChange }: {
                 borderWidth: 1, borderColor: t.border, ...shadow.sm, shadowColor: t.shadowColor,
               }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.lg }}>
-                <TouchableOpacity onPress={() => setYear((y) => y - 1)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Предишна година">
+                <TouchableOpacity onPress={() => setYear((y) => y - 1)} hitSlop={10} accessibilityRole="button" accessibilityLabel={tr('common.previousYear')}>
                   <Text style={{ fontSize: 20, fontWeight: '800', color: t.primary, paddingHorizontal: spacing.md }}>‹</Text>
                 </TouchableOpacity>
                 <Text style={{ fontSize: 17, fontWeight: '800', color: t.text }}>{year}</Text>
-                <TouchableOpacity onPress={() => setYear((y) => y + 1)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Следваща година">
+                <TouchableOpacity onPress={() => setYear((y) => y + 1)} hitSlop={10} accessibilityRole="button" accessibilityLabel={tr('common.nextYear')}>
                   <Text style={{ fontSize: 20, fontWeight: '800', color: t.primary, paddingHorizontal: spacing.md }}>›</Text>
                 </TouchableOpacity>
               </View>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
-                {BG_MONTHS.map((name, i) => {
+                {monthNames().map((name, i) => {
                   const period = `${year}-${String(i + 1).padStart(2, '0')}`;
                   const active = period === value;
                   return (
@@ -676,13 +684,14 @@ export function ListSkeleton({ rows = 5 }: { rows?: number }) {
 }
 
 /** Грешка с разбираемо съобщение и бутон „Опитай отново". */
-export function ErrorState({ title = 'Нещо се обърка', message, onRetry, retryLabel = 'Опитай отново' }: {
+export function ErrorState({ title, message, onRetry, retryLabel }: {
   title?: string;
   message?: string;
   onRetry?: () => void;
   retryLabel?: string;
 }) {
   const t = useTheme();
+  const { t: tr } = useTranslation();
   return (
     <View style={{ alignItems: 'center', paddingHorizontal: spacing.xl, paddingTop: 72 }}>
       <View
@@ -692,13 +701,13 @@ export function ErrorState({ title = 'Нещо се обърка', message, onRe
         }}>
         <Text style={{ fontSize: 42 }}>⚠️</Text>
       </View>
-      <Text style={{ fontSize: 19, fontWeight: '800', color: t.text, textAlign: 'center' }}>{title}</Text>
+      <Text style={{ fontSize: 19, fontWeight: '800', color: t.text, textAlign: 'center' }}>{title ?? tr('common.somethingWentWrong')}</Text>
       {message ? (
         <Text style={{ fontSize: 14, color: t.textSecondary, marginTop: 8, textAlign: 'center', lineHeight: 20, maxWidth: 280 }}>
           {message}
         </Text>
       ) : null}
-      {onRetry ? <View style={{ marginTop: spacing.xl }}><Button label={retryLabel} onPress={onRetry} /></View> : null}
+      {onRetry ? <View style={{ marginTop: spacing.xl }}><Button label={retryLabel ?? tr('common.retry')} onPress={onRetry} /></View> : null}
     </View>
   );
 }
@@ -708,7 +717,7 @@ export function ErrorState({ title = 'Нещо се обърка', message, onRe
  * ------------------------------------------------------------------ */
 
 export function SheetModal({
-  visible, onClose, onSave, title, saveLabel = 'Запази', saveDisabled, children,
+  visible, onClose, onSave, title, saveLabel, saveDisabled, children,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -719,6 +728,7 @@ export function SheetModal({
   children: React.ReactNode;
 }) {
   const t = useTheme();
+  const { t: tr } = useTranslation();
   const insets = useSafeAreaInsets();
   // На Android модалът е цял екран (edge-to-edge от SDK 54 → рисува под status
   // bar-а), затова хедърът „Отказ / Запази" се бута под него с горния safe-area
@@ -736,12 +746,12 @@ export function SheetModal({
             backgroundColor: t.card, borderBottomWidth: 1, borderBottomColor: t.border,
           }}>
           <TouchableOpacity onPress={onClose} hitSlop={8}>
-            <Text style={{ color: t.textSecondary, fontSize: 16, fontWeight: '600' }}>Отказ</Text>
+            <Text style={{ color: t.textSecondary, fontSize: 16, fontWeight: '600' }}>{tr('common.cancel')}</Text>
           </TouchableOpacity>
           <Text style={{ fontSize: 17, fontWeight: '800', color: t.text }}>{title}</Text>
           {onSave ? (
             <TouchableOpacity onPress={onSave} hitSlop={8} disabled={saveDisabled}>
-              <Text style={{ color: saveDisabled ? t.textMuted : t.primary, fontSize: 16, fontWeight: '800' }}>{saveLabel}</Text>
+              <Text style={{ color: saveDisabled ? t.textMuted : t.primary, fontSize: 16, fontWeight: '800' }}>{saveLabel ?? tr('common.save')}</Text>
             </TouchableOpacity>
           ) : (
             <View style={{ width: 48 }} />
@@ -880,6 +890,7 @@ export function ToastHost() {
 
 function ConfirmCard({ request, onResolve }: { request: ConfirmRequest; onResolve: (result: boolean) => void }) {
   const t = useTheme();
+  const { t: tr } = useTranslation();
   const tone: Tone = request.tone === 'danger' ? 'danger' : 'primary';
   const accent = toneColors(t, tone).fg;
   // White reads on the red danger button; on the emerald accent use onPrimary
@@ -903,7 +914,7 @@ function ConfirmCard({ request, onResolve }: { request: ConfirmRequest; onResolv
         <Text style={{ fontSize: 14, color: t.textSecondary, marginTop: spacing.sm, lineHeight: 20 }}>{request.message}</Text>
       ) : null}
       <View style={{ flexDirection: 'row', gap: spacing.md, marginTop: spacing.xl }}>
-        <Button label={request.cancelLabel ?? 'Отказ'} variant="secondary" onPress={() => onResolve(false)} fullWidth />
+        <Button label={request.cancelLabel ?? tr('common.cancel')} variant="secondary" onPress={() => onResolve(false)} fullWidth />
         <TouchableOpacity
           activeOpacity={0.85}
           onPress={() => onResolve(true)}

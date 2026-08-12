@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import { View, Text, ScrollView, TouchableOpacity } from 'react-native';
 import { useFocusEffect } from '@react-navigation/core';
+import { useTranslation } from 'react-i18next';
 import * as DocumentPicker from 'expo-document-picker';
 import { File } from 'expo-file-system';
 import {
   Screen, Header, Card, SectionTitle, Field, Input, ChipGroup, Button, SheetModal,
   useTheme, spacing, Divider,
 } from '@/components/ui';
+import { setAppLanguage, LANGUAGE_NAMES, APP_LANGUAGES, type AppLanguage } from '@/i18n';
 import { useSettingsStore } from '@/store/settings';
 import { useAuthStore } from '@/store/auth';
 import { useSyncStore } from '@/store/sync';
@@ -28,14 +30,12 @@ const CURRENCIES = [
   { value: 'BGN' as const, label: 'BGN лв.' },
 ];
 
-const THEME_MODES = [
-  { value: 'system' as const, label: 'Система' },
-  { value: 'light' as const, label: 'Светла' },
-  { value: 'dark' as const, label: 'Тъмна' },
-];
+/** Имената на езиците стоят на самия език (не се превеждат). */
+const LANGUAGE_OPTIONS = APP_LANGUAGES.map((value) => ({ value, label: LANGUAGE_NAMES[value] }));
 
 export default function SettingsScreen() {
   const t = useTheme();
+  const { t: tr, i18n: i18nInstance } = useTranslation();
   const { defaultCurrency, notificationDaysBefore, themeMode, updateDefaultCurrency, updateNotificationDaysBefore, updateThemeMode } = useSettingsStore();
   const { user, signOut } = useAuthStore();
   const { status: syncStatus, lastSyncedAt, error: syncError } = useSyncStore();
@@ -53,10 +53,19 @@ export default function SettingsScreen() {
     }, [defaultCurrency, notificationDaysBefore])
   );
 
+  // Смяната е мигновена: changeLanguage ре-рендерира всички useTranslation
+  // компоненти. Известията са насрочени предварително на стария език, затова
+  // се пресъздават веднага на новия.
+  async function handleLanguageChange(lang: AppLanguage) {
+    if (lang === i18nInstance.language) return;
+    await setAppLanguage(lang);
+    await schedulePaymentReminders();
+  }
+
   async function handleSaveSettings() {
     const days = parseInt(localDaysBefore, 10);
     if (isNaN(days) || days < 0 || days > 30) {
-      toast.error('Брой дни трябва да е между 0 и 30');
+      toast.error(tr('validation.daysRange'));
       return;
     }
 
@@ -64,9 +73,9 @@ export default function SettingsScreen() {
       await updateDefaultCurrency(localCurrency);
       await updateNotificationDaysBefore(days);
       await schedulePaymentReminders();
-      toast.success('Настройките са запазени');
+      toast.success(tr('settings.saved'));
     } catch {
-      toast.error('Неуспешно запазване на настройките');
+      toast.error(tr('settings.saveFailed'));
     }
   }
 
@@ -74,7 +83,7 @@ export default function SettingsScreen() {
     try {
       await shareDataExport('json');
     } catch (error) {
-      toast.error('Неуспешен експорт на JSON данните');
+      toast.error(tr('settings.exportJSONFailed'));
       console.error(error);
     }
   }
@@ -83,18 +92,18 @@ export default function SettingsScreen() {
     try {
       await shareDataExport('csv');
     } catch (error) {
-      toast.error('Неуспешен експорт на CSV данните');
+      toast.error(tr('settings.exportCSVFailed'));
       console.error(error);
     }
   }
 
   async function handleSignOut() {
-    if (await confirm({ title: 'Изход', message: 'Сигурни ли сте, че искате да излезете?', confirmLabel: 'Изход', tone: 'danger' })) {
+    if (await confirm({ title: tr('settings.signOut'), message: tr('settings.signOutConfirm'), confirmLabel: tr('settings.signOut'), tone: 'danger' })) {
       await signOut();
       // Напомнянията са за-потребителски — без вписан потребител не бива да
       // гърмят. Следващият вход ги пренасрочва (root layout ефекта по userId).
       await cancelScheduledReminders();
-      toast.success('Излязохте от профила');
+      toast.success(tr('settings.signedOut'));
     }
   }
 
@@ -114,22 +123,30 @@ export default function SettingsScreen() {
       try {
         file = parseImportFile(json);
       } catch (err) {
-        toast.error(err instanceof Error ? err.message : 'Файлът не е валиден Имотник експорт.');
+        toast.error(err instanceof Error ? err.message : tr('import.notAnExport'));
         return;
       }
 
       const uid = currentUserId();
       if (!uid) {
-        toast.error('Няма вписан потребител.');
+        toast.error(tr('settings.noUser'));
         return;
       }
 
+      const summarize = (c: { properties: number; tenants: number; leases: number; payments: number }) =>
+        [
+          tr('common.propertiesCount', { count: c.properties }),
+          tr('common.tenantsCount', { count: c.tenants }),
+          tr('common.leasesCount', { count: c.leases }),
+          tr('common.paymentsCount', { count: c.payments }),
+        ].join(', ');
+
       const ok = await confirm({
-        title: 'Възстановяване на данни',
-        message:
-          `Това ще ЗАМЕНИ всички данни в приложението И в облака с тези от файла ` +
-          `(${file.properties.length} имота, ${file.tenants.length} наематели, ${file.leases.length} договора, ${file.payments.length} плащания). Сигурни ли сте?`,
-        confirmLabel: 'Възстанови',
+        title: tr('settings.importConfirmTitle'),
+        message: tr('settings.importConfirmMessage', {
+          summary: summarize({ properties: file.properties.length, tenants: file.tenants.length, leases: file.leases.length, payments: file.payments.length }),
+        }),
+        confirmLabel: tr('settings.importConfirmLabel'),
         tone: 'danger',
       });
       if (!ok) return;
@@ -141,13 +158,13 @@ export default function SettingsScreen() {
         const counts = await withSyncPaused(() => applyImport(db, file, uid));
         void syncNow();
         await schedulePaymentReminders();
-        toast.success(`Възстановени: ${counts.properties} имота, ${counts.tenants} наематели, ${counts.leases} договора, ${counts.payments} плащания`);
+        toast.success(tr('settings.importSuccess', { summary: summarize(counts) }));
       } catch (err) {
-        toast.error('Неуспешно внасяне на данните — нищо не е променено.');
+        toast.error(tr('settings.importFailed'));
         console.error(err);
       }
     } catch (error) {
-      toast.error('Неуспешно отваряне на файла');
+      toast.error(tr('settings.importOpenFailed'));
       console.error(error);
     }
   }
@@ -161,11 +178,11 @@ export default function SettingsScreen() {
       const { error } = await deleteAccount();
       setDeleteAccountVisible(false);
       if (error) {
-        toast.error('Изтриването е неуспешно — нищо не е изтрито. Опитайте отново.');
+        toast.error(tr('settings.deleteFailed'));
         console.error(error);
       } else {
         // Потребителят вече е изхвърлен към екрана за вход от auth gate-а.
-        toast.success('Акаунтът и всички данни са изтрити');
+        toast.success(tr('settings.accountDeleted'));
       }
     } finally {
       setDeletingAccount(false);
@@ -175,45 +192,67 @@ export default function SettingsScreen() {
   return (
     <Screen>
       <ScrollView contentContainerStyle={{ padding: spacing.xl, paddingBottom: 48 }} showsVerticalScrollIndicator={false}>
-        <Header title="Настройки" />
+        <Header title={tr('settings.title')} />
 
-        <SectionTitle>Акаунт</SectionTitle>
+        <SectionTitle>{tr('settings.account')}</SectionTitle>
         <Card style={{ marginBottom: spacing.lg }}>
           {user?.email ? (
             <>
-              <Text style={{ fontSize: 13, color: t.textSecondary, marginBottom: 2 }}>Влезли сте като</Text>
+              <Text style={{ fontSize: 13, color: t.textSecondary, marginBottom: 2 }}>{tr('settings.signedInAs')}</Text>
               <Text style={{ fontSize: 15, fontWeight: '700', color: t.text, marginBottom: spacing.lg }}>{user.email}</Text>
             </>
           ) : null}
           <Button
-            label="Смяна на парола"
+            label={tr('settings.changePassword')}
             variant="secondary"
             onPress={() => setChangePasswordVisible(true)}
             fullWidth
             style={{ marginBottom: spacing.md }}
           />
-          <Button label="Изход" variant="danger" onPress={handleSignOut} fullWidth />
+          <Button label={tr('settings.signOut')} variant="danger" onPress={handleSignOut} fullWidth />
         </Card>
 
-        <SectionTitle>Валута</SectionTitle>
+        {/* Заглавието „Език / Language" стои двуезично нарочно — секцията трябва
+            да е откриваема и когато интерфейсът е на грешния за потребителя език. */}
+        <SectionTitle>{tr('settings.language')}</SectionTitle>
         <Card style={{ marginBottom: spacing.lg }}>
           <Text style={{ fontSize: 13, color: t.textSecondary, marginBottom: spacing.md }}>
-            Предпочитана валута по подразбиране
+            {tr('settings.languageHint')}
+          </Text>
+          <ChipGroup
+            options={LANGUAGE_OPTIONS}
+            value={(i18nInstance.language?.startsWith('bg') ? 'bg' : 'en') as AppLanguage}
+            onChange={(lang) => { void handleLanguageChange(lang); }}
+          />
+        </Card>
+
+        <SectionTitle>{tr('settings.currency')}</SectionTitle>
+        <Card style={{ marginBottom: spacing.lg }}>
+          <Text style={{ fontSize: 13, color: t.textSecondary, marginBottom: spacing.md }}>
+            {tr('settings.currencyHint')}
           </Text>
           <ChipGroup options={CURRENCIES} value={localCurrency} onChange={setLocalCurrency} />
         </Card>
 
-        <SectionTitle>Тема</SectionTitle>
+        <SectionTitle>{tr('settings.theme')}</SectionTitle>
         <Card style={{ marginBottom: spacing.lg }}>
           <Text style={{ fontSize: 13, color: t.textSecondary, marginBottom: spacing.md }}>
-            Изглед на приложението
+            {tr('settings.themeHint')}
           </Text>
-          <ChipGroup options={THEME_MODES} value={themeMode} onChange={(m) => updateThemeMode(m)} />
+          <ChipGroup
+            options={[
+              { value: 'system' as const, label: tr('settings.themeSystem') },
+              { value: 'light' as const, label: tr('settings.themeLight') },
+              { value: 'dark' as const, label: tr('settings.themeDark') },
+            ]}
+            value={themeMode}
+            onChange={(m) => updateThemeMode(m)}
+          />
         </Card>
 
-        <SectionTitle>Известия</SectionTitle>
+        <SectionTitle>{tr('settings.notifications')}</SectionTitle>
         <Card>
-          <Field label="Дни преди падежа за напомяне" hint="0-30 дни">
+          <Field label={tr('settings.daysBeforeLabel')} hint={tr('settings.daysBeforeHint')}>
             <Input
               value={localDaysBefore}
               onChangeText={setLocalDaysBefore}
@@ -223,12 +262,12 @@ export default function SettingsScreen() {
           </Field>
           <Divider />
           <Text style={{ fontSize: 13, color: t.textMuted, marginTop: spacing.md }}>
-            Пример: ако денят е 3, уведомленията се изпращат 3 дни преди падежа на плащането.
+            {tr('settings.daysBeforeExample')}
           </Text>
         </Card>
 
         <Button
-          label="Запази настройки"
+          label={tr('settings.saveSettings')}
           onPress={handleSaveSettings}
           fullWidth
           style={{ marginTop: spacing.xxl }}
@@ -236,33 +275,33 @@ export default function SettingsScreen() {
 
         {/* Синхронизация, експорт и възстановяване стоят свити, за да не седят
             наравно с ежедневните настройки. Логиката им не е пипана. */}
-        <SectionTitle style={{ marginTop: spacing.xxl }}>Разширени</SectionTitle>
+        <SectionTitle style={{ marginTop: spacing.xxl }}>{tr('settings.advanced')}</SectionTitle>
         <Card style={{ marginBottom: spacing.lg }}>
           <TouchableOpacity
             onPress={() => setAdvancedOpen((v) => !v)}
             accessibilityRole="button"
-            accessibilityLabel={advancedOpen ? 'Скрий разширените настройки' : 'Покажи разширените настройки'}
+            accessibilityLabel={advancedOpen ? tr('settings.hideAdvancedA11y') : tr('settings.showAdvancedA11y')}
             style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <Text style={{ fontSize: 14, fontWeight: '700', color: t.text }}>Разширени настройки</Text>
+            <Text style={{ fontSize: 14, fontWeight: '700', color: t.text }}>{tr('settings.advancedSettings')}</Text>
             <Text style={{ fontSize: 14, fontWeight: '800', color: t.textMuted }}>{advancedOpen ? '▾' : '▸'}</Text>
           </TouchableOpacity>
           {advancedOpen ? (
             <View style={{ marginTop: spacing.lg }}>
               {/* Синхронизация */}
-              <Text style={{ fontSize: 14, fontWeight: '700', color: t.text, marginBottom: spacing.md }}>Синхронизация</Text>
+              <Text style={{ fontSize: 14, fontWeight: '700', color: t.text, marginBottom: spacing.md }}>{tr('settings.sync')}</Text>
               {isSupabaseConfigured ? (
                 <>
                   <Text style={{ fontSize: 13, color: t.textSecondary }}>
                     {syncStatus === 'syncing'
-                      ? 'Синхронизиране…'
+                      ? tr('settings.syncing')
                       : syncStatus === 'error'
-                        ? `Грешка: ${syncError ?? 'неуспешна синхронизация'}`
+                        ? tr('settings.syncErrorPrefix', { error: syncError ?? tr('sync.failed') })
                         : lastSyncedAt
-                          ? `Последна синхронизация: ${new Date(lastSyncedAt).toLocaleString('bg-BG')}`
-                          : 'Все още няма синхронизация'}
+                          ? tr('settings.lastSync', { time: new Date(lastSyncedAt).toLocaleString(i18nInstance.language?.startsWith('bg') ? 'bg-BG' : 'en-GB') })
+                          : tr('settings.noSyncYet')}
                   </Text>
                   <Button
-                    label={syncStatus === 'syncing' ? 'Синхронизиране…' : 'Синхронизирай сега'}
+                    label={syncStatus === 'syncing' ? tr('settings.syncing') : tr('settings.syncNow')}
                     variant="secondary"
                     onPress={() => { syncNow({ notifySuccess: true, notifyError: true }); }}
                     disabled={syncStatus === 'syncing'}
@@ -272,41 +311,40 @@ export default function SettingsScreen() {
                 </>
               ) : (
                 <Text style={{ fontSize: 13, color: t.textSecondary, lineHeight: 19 }}>
-                  Облачната синхронизация не е конфигурирана. Данните се пазят само на това устройство.
-                  За включване задайте Supabase ключовете в .env (виж .env.example).
+                  {tr('settings.syncNotConfigured')}
                 </Text>
               )}
 
               <Divider />
 
               {/* Експорт на данни */}
-              <Text style={{ fontSize: 14, fontWeight: '700', color: t.text, marginBottom: spacing.md }}>Експорт на данни</Text>
+              <Text style={{ fontSize: 14, fontWeight: '700', color: t.text, marginBottom: spacing.md }}>{tr('settings.export')}</Text>
               <Text style={{ fontSize: 13, color: t.textMuted, marginBottom: spacing.lg }}>
-                Експортирайте всички данни в JSON или CSV формат за архив или анализ.
+                {tr('settings.exportHint')}
               </Text>
               <View style={{ gap: spacing.md }}>
-                <Button label="Експорт като JSON" variant="secondary" onPress={handleExportJSON} fullWidth />
-                <Button label="Експорт като CSV" variant="secondary" onPress={handleExportCSV} fullWidth />
+                <Button label={tr('settings.exportJSON')} variant="secondary" onPress={handleExportJSON} fullWidth />
+                <Button label={tr('settings.exportCSV')} variant="secondary" onPress={handleExportCSV} fullWidth />
               </View>
 
               <Divider />
 
               {/* Възстановяване от архив */}
-              <Text style={{ fontSize: 14, fontWeight: '700', color: t.text, marginBottom: spacing.md }}>Възстановяване от архив</Text>
-              <Button label="Внеси от JSON" variant="secondary" onPress={handleImportJSON} fullWidth />
+              <Text style={{ fontSize: 14, fontWeight: '700', color: t.text, marginBottom: spacing.md }}>{tr('settings.restore')}</Text>
+              <Button label={tr('settings.importJSON')} variant="secondary" onPress={handleImportJSON} fullWidth />
               <Text style={{ fontSize: 12, color: t.textMuted, marginTop: spacing.md, lineHeight: 17 }}>
-                Замества всички данни с тези от файла. Ползва се за възстановяване от архив.
+                {tr('settings.importHint')}
               </Text>
             </View>
           ) : null}
         </Card>
 
-        <SectionTitle>Опасна зона</SectionTitle>
+        <SectionTitle>{tr('settings.dangerZone')}</SectionTitle>
         <Card>
           <Text style={{ fontSize: 13, color: t.textMuted, marginBottom: spacing.lg, lineHeight: 19 }}>
-            Изтрива акаунта ви и всички данни — от облака и от това устройство. Действието е безвъзвратно.
+            {tr('settings.dangerZoneHint')}
           </Text>
-          <Button label="Изтриване на акаунт" variant="danger" onPress={() => setDeleteAccountVisible(true)} fullWidth />
+          <Button label={tr('settings.deleteAccount')} variant="danger" onPress={() => setDeleteAccountVisible(true)} fullWidth />
         </Card>
 
       </ScrollView>
@@ -338,29 +376,32 @@ function DeleteAccountModal({ visible, busy, onClose, onConfirm }: {
   onConfirm: () => void;
 }) {
   const t = useTheme();
+  const { t: tr } = useTranslation();
   const [confirmText, setConfirmText] = useState('');
-  const armed = confirmText.trim().toUpperCase() === 'ИЗТРИЙ';
+  // Контролната дума е локализирана (ИЗТРИЙ / DELETE) — сверява се с превода.
+  const confirmWord = tr('settings.deleteConfirmWord');
+  const armed = confirmText.trim().toUpperCase() === confirmWord;
 
   // Нулираме полето при всяко затваряне, за да не остане модалът „зареден"
   // при повторно отваряне.
   useEffect(() => { if (!visible) setConfirmText(''); }, [visible]);
 
   return (
-    <SheetModal visible={visible} onClose={onClose} title="Изтриване на акаунт">
+    <SheetModal visible={visible} onClose={onClose} title={tr('settings.deleteAccount')}>
       <Text style={{ fontSize: 14, color: t.text, lineHeight: 21, marginBottom: spacing.lg }}>
-        Това ще изтрие акаунта ви и всички данни — имоти, наематели, договори и плащания — от облака и от това устройство. Действието е безвъзвратно и данните не могат да бъдат възстановени.
+        {tr('settings.deleteAccountText')}
       </Text>
-      <Field label="Напишете ИЗТРИЙ, за да потвърдите">
+      <Field label={tr('settings.typeToConfirm', { word: confirmWord })}>
         <Input
           value={confirmText}
           onChangeText={setConfirmText}
-          placeholder="ИЗТРИЙ"
+          placeholder={confirmWord}
           autoCapitalize="characters"
           autoCorrect={false}
         />
       </Field>
       <Button
-        label={busy ? 'Изтриване…' : 'Изтрий акаунта завинаги'}
+        label={busy ? tr('settings.deleting') : tr('settings.deleteForever')}
         variant="danger"
         onPress={onConfirm}
         disabled={!armed || busy}

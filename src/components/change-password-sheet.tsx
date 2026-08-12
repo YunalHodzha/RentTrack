@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Text } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { Field, PasswordInput, Button, SheetModal, useTheme, spacing } from '@/components/ui';
 import { toast } from '@/store/toast';
 import { supabase } from '@/services/supabase';
@@ -13,6 +14,7 @@ import { reportError } from '@/services/sentry';
  */
 export function ChangePasswordSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const t = useTheme();
+  const { t: tr } = useTranslation();
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -33,10 +35,10 @@ export function ChangePasswordSheet({ visible, onClose }: { visible: boolean; on
 
   async function handleSave() {
     const next: typeof errors = {};
-    if (!currentPassword) next.current = 'Въведете текущата си парола';
-    if (newPassword.length < 6) next.password = 'Паролата трябва да е поне 6 символа';
-    if (confirmPassword !== newPassword) next.confirm = 'Паролите не съвпадат';
-    if (newPassword && newPassword === currentPassword) next.password = 'Новата парола трябва да е различна от текущата';
+    if (!currentPassword) next.current = tr('validation.enterCurrentPassword');
+    if (newPassword.length < 6) next.password = tr('validation.passwordMin');
+    if (confirmPassword !== newPassword) next.confirm = tr('validation.passwordsDontMatch');
+    if (newPassword && newPassword === currentPassword) next.password = tr('validation.newPasswordMustDiffer');
     setErrors(next);
     if (next.current || next.password || next.confirm || !supabase) return;
 
@@ -50,15 +52,15 @@ export function ChangePasswordSheet({ visible, onClose }: { visible: boolean; on
         // GoTrue връща „Current password required…" и при попълнена, но невярна
         // текуща парола (емпирично) — празното поле се хваща клиентски по-горе.
         if (/current password required|incorrect|invalid.*password/i.test(error.message)) {
-          setErrors({ current: 'Текущата парола е грешна' });
+          setErrors({ current: tr('auth.currentPasswordWrong') });
         } else if (/different from the old password/i.test(error.message)) {
-          setErrors({ password: 'Новата парола трябва да е различна от старата' });
+          setErrors({ password: tr('auth.passwordMustDifferOld') });
         } else {
-          setErrors({ general: 'Неуспешна смяна на паролата. Опитайте отново.' });
+          setErrors({ general: tr('auth.passwordChangeFailed') });
         }
         return;
       }
-      toast.success('Паролата е сменена успешно');
+      toast.success(tr('auth.passwordChanged'));
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
@@ -67,15 +69,15 @@ export function ChangePasswordSheet({ visible, onClose }: { visible: boolean; on
       // Изключение (мрежова грешка и т.н.) — иначе се губи като unhandled
       // rejection без никакъв UI.
       reportError(e);
-      setErrors({ general: 'Неочаквана грешка. Опитайте отново.' });
+      setErrors({ general: tr('auth.unexpectedError') });
     } finally {
       setSubmitting(false);
     }
   }
 
   return (
-    <SheetModal visible={visible} onClose={onClose} title="Смяна на парола">
-      <Field label="Текуща парола" error={errors.current}>
+    <SheetModal visible={visible} onClose={onClose} title={tr('auth.changePasswordTitle')}>
+      <Field label={tr('auth.currentPasswordLabel')} error={errors.current}>
         <PasswordInput
           value={currentPassword}
           onChangeText={(v) => { setCurrentPassword(v); setErrors((e) => ({ ...e, current: undefined })); }}
@@ -85,7 +87,7 @@ export function ChangePasswordSheet({ visible, onClose }: { visible: boolean; on
           error={!!errors.current}
         />
       </Field>
-      <Field label="Нова парола" hint="Поне 6 символа" error={errors.password}>
+      <Field label={tr('auth.newPasswordLabel')} hint={tr('auth.passwordHint')} error={errors.password}>
         <PasswordInput
           value={newPassword}
           onChangeText={(v) => { setNewPassword(v); setErrors((e) => ({ ...e, password: undefined })); }}
@@ -95,7 +97,7 @@ export function ChangePasswordSheet({ visible, onClose }: { visible: boolean; on
           error={!!errors.password}
         />
       </Field>
-      <Field label="Повторете новата парола" error={errors.confirm}>
+      <Field label={tr('auth.repeatNewPasswordLabel')} error={errors.confirm}>
         <PasswordInput
           value={confirmPassword}
           onChangeText={(v) => { setConfirmPassword(v); setErrors((e) => ({ ...e, confirm: undefined })); }}
@@ -111,7 +113,7 @@ export function ChangePasswordSheet({ visible, onClose }: { visible: boolean; on
         </Text>
       ) : null}
       <Button
-        label={submitting ? 'Моля, изчакайте…' : 'Запази'}
+        label={submitting ? tr('common.pleaseWait') : tr('common.save')}
         onPress={handleSave}
         disabled={submitting}
         fullWidth

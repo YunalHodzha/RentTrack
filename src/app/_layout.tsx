@@ -8,6 +8,8 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import * as SplashScreen from 'expo-splash-screen';
+import { useTranslation } from 'react-i18next';
+import i18n, { initI18n } from '@/i18n';
 import { initDatabase } from '@/db/client';
 import { markOverduePayments } from '@/db/utils';
 import { requestNotificationPermissions, schedulePaymentReminders, setupNotificationListeners } from '@/services/notifications';
@@ -34,14 +36,15 @@ initSentry();
  */
 export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   const t = useTheme();
+  const { t: tr } = useTranslation();
   useEffect(() => { reportError(error); }, [error]);
   return (
     <View style={{ flex: 1, backgroundColor: t.bg, justifyContent: 'center' }}>
       <ErrorState
-        title="Нещо се обърка"
-        message="Възникна неочаквана грешка. Опитайте да рестартирате."
+        title={tr('common.somethingWentWrong')}
+        message={tr('common.unexpectedError')}
         onRetry={() => { void retry(); }}
-        retryLabel="Рестартирай"
+        retryLabel={tr('common.restart')}
       />
     </View>
   );
@@ -52,13 +55,17 @@ function RootLayout() {
   const [initError, setInitError] = useState(false);
   const { session, initializing: authInitializing } = useAuthStore();
   const t = useTheme();
+  const { t: tr } = useTranslation();
 
   const runInit = useCallback(() => {
     setInitError(false);
     setupNotificationListeners();
     const loadSettings = useSettingsStore.getState().loadSettings;
     const initAuth = useAuthStore.getState().init;
-    initDatabase()
+    // i18n е първи: всичко след него (екрани, известия, toast-ове) чете преводи,
+    // а изчакването на запазения език предотвратява мигане на грешен език.
+    initI18n()
+      .then(() => initDatabase())
       .then(() => loadSettings())
       .then(() => requestNotificationPermissions())
       .then(() => initAuth())
@@ -96,15 +103,13 @@ function RootLayout() {
       void supabase.auth
         .setSession({ access_token: link.accessToken, refresh_token: link.refreshToken })
         .then(({ error }) => {
-          if (error) toast.error('Линкът за потвърждение е невалиден или изтекъл. Изпратете нов от екрана за вход.');
-          else toast.success('Имейлът е потвърден успешно');
+          if (error) toast.error(i18n.t('auth.confirmLinkInvalid'));
+          else toast.success(i18n.t('auth.emailConfirmed'));
         });
     } else if (link.kind === 'error') {
       // Напр. #error=access_denied&error_code=otp_expired при изтекъл линк.
       toast.error(
-        link.errorCode === 'otp_expired'
-          ? 'Линкът е изтекъл. Изпратете нов от екрана за вход.'
-          : 'Линкът е невалиден или изтекъл. Опитайте отново.',
+        link.errorCode === 'otp_expired' ? i18n.t('auth.linkExpired') : i18n.t('auth.linkInvalid'),
       );
     }
   }, [incomingUrl]);
@@ -127,8 +132,8 @@ function RootLayout() {
         {initError ? (
           <View style={{ flex: 1, backgroundColor: t.bg, justifyContent: 'center' }}>
             <ErrorState
-              title="Грешка при стартиране"
-              message="Данните не можаха да се заредят. Проверете връзката и опитайте отново."
+              title={tr('errors.startupTitle')}
+              message={tr('errors.startupMessage')}
               onRetry={handleRetryInit}
             />
           </View>
@@ -145,9 +150,9 @@ function RootLayout() {
               contentStyle: { backgroundColor: t.bg },
             }}>
             <Stack.Screen name="(tabs)" />
-            <Stack.Screen name="property/[id]" options={{ headerShown: true, title: 'Имот' }} />
-            <Stack.Screen name="tenant/[id]" options={{ headerShown: true, title: 'Наемател' }} />
-            <Stack.Screen name="reports" options={{ headerShown: true, title: 'Справки' }} />
+            <Stack.Screen name="property/[id]" options={{ headerShown: true, title: tr('propertyDetail.screenTitle') }} />
+            <Stack.Screen name="tenant/[id]" options={{ headerShown: true, title: tr('tenantDetail.screenTitle') }} />
+            <Stack.Screen name="reports" options={{ headerShown: true, title: tr('reports.title') }} />
             <Stack.Screen name="reset-password" />
           </Stack>
         )}

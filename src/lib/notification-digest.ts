@@ -1,3 +1,4 @@
+import { t } from 'i18next';
 import { addPeriodMonths, dueDateForPeriod, formatMoney, type Currency } from '@/lib/domain';
 
 /**
@@ -58,12 +59,12 @@ function singleItemBody(item: DigestItem): string {
   switch (item.kind) {
     case 'upcoming':
       return item.daysLeft === 1
-        ? `Наемът за ${moneyLabel(item.lease)} е с падеж утре`
-        : `Наемът за ${moneyLabel(item.lease)} е с падеж след ${item.daysLeft} дни`;
+        ? t('notifications.dueTomorrow', { label: moneyLabel(item.lease) })
+        : t('notifications.dueInDays', { label: moneyLabel(item.lease), count: item.daysLeft });
     case 'today':
-      return `Днес е падежът на наема за ${moneyLabel(item.lease)}`;
+      return t('notifications.dueToday', { label: moneyLabel(item.lease) });
     case 'overdue':
-      return `Просрочен наем: ${moneyLabel(item.lease)}`;
+      return t('notifications.overdueSingle', { label: moneyLabel(item.lease) });
   }
 }
 
@@ -73,11 +74,11 @@ function summaryBody(items: DigestItem[]): string {
   const upcoming = items.filter((i) => i.kind === 'upcoming').length;
 
   const parts: string[] = [];
-  if (overdue > 0) parts.push(`${overdue} ${overdue === 1 ? 'просрочен' : 'просрочени'}`);
-  if (dueToday > 0) parts.push(`${dueToday} с падеж днес`);
-  if (upcoming > 0) parts.push(`${upcoming} с наближаващ падеж`);
+  if (overdue > 0) parts.push(t('notifications.summaryOverdue', { count: overdue }));
+  if (dueToday > 0) parts.push(t('notifications.summaryDueToday', { count: dueToday }));
+  if (upcoming > 0) parts.push(t('notifications.summaryUpcoming', { count: upcoming }));
 
-  return `${items.length} наема искат внимание: ${parts.join(', ')}`;
+  return t('notifications.summary', { count: items.length, parts: parts.join(', ') });
 }
 
 /**
@@ -123,7 +124,11 @@ export function buildDailyDigest(input: DigestInput): DailyDigest | null {
 
   const hasOverdue = items.some((i) => i.kind === 'overdue');
   const hasToday = items.some((i) => i.kind === 'today');
-  const title = hasOverdue ? 'Просрочен наем' : hasToday ? 'Падеж днес' : 'Напомняне за наем';
+  const title = hasOverdue
+    ? t('notifications.titleOverdue')
+    : hasToday
+      ? t('notifications.titleDueToday')
+      : t('notifications.titleReminder');
 
   if (items.length === 1) {
     return { title, body: singleItemBody(items[0]), propertyId: items[0].lease.propertyId };

@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, Linking } from 'react-native';
 import { useLocalSearchParams, router, Stack } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import { eq } from 'drizzle-orm';
 import { db } from '@/db/client';
 import { tenants, leases, properties, payments } from '@/db/schema';
@@ -19,7 +20,7 @@ import {
 import { useDelayedFlag } from '@/hooks/use-loading-state';
 import {
   formatMoney, formatPeriod, formatDate, sumByCurrency, deleteCascadeWarning,
-  PAYMENT_STATUS_LABELS, PAYMENT_STATUS_TONE, METHOD_LABELS, type Currency,
+  paymentStatusLabel, methodLabel, PAYMENT_STATUS_TONE, type Currency,
 } from '@/lib/domain';
 
 type PayRow = { payment: Payment; currency: Currency; propertyName: string };
@@ -27,6 +28,7 @@ type PayRow = { payment: Payment; currency: Currency; propertyName: string };
 export default function TenantDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const t = useTheme();
+  const { t: tr } = useTranslation();
 
   const [tenant, setTenant] = useState<Tenant | null>(null);
   const [activeLease, setActiveLease] = useState<Lease | null>(null);
@@ -86,9 +88,9 @@ export default function TenantDetailScreen() {
     try {
       await db.update(tenants).set(data).where(eq(tenants.id, tenant.id));
       await loadData();
-      toast.success('Наемателят е обновен');
+      toast.success(tr('tenantDetail.updated'));
     } catch {
-      toast.error('Неуспешно обновяване на наемателя');
+      toast.error(tr('tenantDetail.updateFailed'));
     } finally {
       setEditVisible(false);
     }
@@ -108,7 +110,7 @@ export default function TenantDetailScreen() {
       setFreeProperties(allProps.filter((p) => !taken.has(p.id)));
       setAddLeaseVisible(true);
     } catch {
-      toast.error('Неуспешно зареждане на имотите');
+      toast.error(tr('tenantDetail.loadPropertiesFailed'));
     }
   }
 
@@ -116,9 +118,9 @@ export default function TenantDetailScreen() {
     try {
       await createActiveLease(data);
       await loadData();
-      toast.success('Договорът е създаден');
+      toast.success(tr('propertyDetail.leaseCreated'));
     } catch {
-      toast.error('Неуспешно създаване на договора');
+      toast.error(tr('propertyDetail.leaseCreateFailed'));
     } finally {
       setAddLeaseVisible(false);
     }
@@ -127,23 +129,23 @@ export default function TenantDetailScreen() {
   async function handleDelete() {
     if (!tenant) return;
     if (activeLease) {
-      toast.error('Изтриването е блокирано: има активен договор');
+      toast.error(tr('common.deleteBlockedActiveLease'));
       return;
     }
-    const base = `Сигурни ли сте, че искате да изтриете „${tenant.name}“?`;
+    const base = tr('tenants.deleteConfirm', { name: tenant.name });
     const ok = await confirm({
-      title: 'Изтриване на наемател',
+      title: tr('tenants.deleteTitle'),
       message: hasAnyLease ? `${base} ${deleteCascadeWarning(tenant.name)}` : base,
-      confirmLabel: 'Изтрий',
+      confirmLabel: tr('common.delete'),
       tone: 'danger',
     });
     if (!ok) return;
     try {
       await softDeleteTenant(db, tenant.id);
-      toast.success('Наемателят е изтрит');
+      toast.success(tr('tenants.deleted'));
       router.back();
     } catch {
-      toast.error('Неуспешно изтриране на наемателя');
+      toast.error(tr('tenants.deleteFailed'));
     }
   }
 
@@ -152,7 +154,7 @@ export default function TenantDetailScreen() {
   if (error && !tenant) {
     return (
       <Screen>
-        <ErrorState message="Наемателят не можа да се зареди." onRetry={loadData} />
+        <ErrorState message={tr('tenantDetail.loadFailed')} onRetry={loadData} />
       </Screen>
     );
   }
@@ -167,7 +169,7 @@ export default function TenantDetailScreen() {
       <Stack.Screen
         options={{
           title: tenant.name,
-          headerBackTitle: 'Назад',
+          headerBackTitle: tr('common.back'),
           headerStyle: { backgroundColor: t.card },
           headerTintColor: t.primary,
           headerTitleStyle: { color: t.text, fontWeight: '800' },
@@ -183,12 +185,12 @@ export default function TenantDetailScreen() {
               <Avatar name={tenant.name} size={56} />
               <View style={{ flex: 1, marginLeft: spacing.md }}>
                 <Text style={{ fontSize: 21, fontWeight: '800', color: t.text }}>{tenant.name}</Text>
-                {activeLease ? <View style={{ marginTop: 6 }}><Badge label="Активен наем" tone="success" /></View> : null}
+                {activeLease ? <View style={{ marginTop: 6 }}><Badge label={tr('tenants.activeLease')} tone="success" /></View> : null}
               </View>
               <TouchableOpacity
                 onPress={() => setEditVisible(true)}
                 style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: radius.sm, borderWidth: 1, borderColor: t.border }}>
-                <Text style={{ fontSize: 13, fontWeight: '700', color: t.textSecondary }}>Редактирай</Text>
+                <Text style={{ fontSize: 13, fontWeight: '700', color: t.textSecondary }}>{tr('common.edit')}</Text>
               </TouchableOpacity>
             </View>
 
@@ -215,31 +217,31 @@ export default function TenantDetailScreen() {
           {/* Lifetime summary */}
           {payRows.length > 0 ? (
             <Card style={{ marginTop: spacing.lg }}>
-              <Text style={{ fontSize: 12, fontWeight: '700', color: t.textSecondary, letterSpacing: 0.3 }}>ОБЩО ПЛАТЕНО</Text>
+              <Text style={{ fontSize: 12, fontWeight: '700', color: t.textSecondary, letterSpacing: 0.3 }}>{tr('tenantDetail.totalPaid')}</Text>
               <Text style={{ fontSize: 24, fontWeight: '800', color: t.success, marginTop: 6 }} numberOfLines={1} adjustsFontSizeToFit>
                 {sumByCurrency(paidTotals)}
               </Text>
               <Text style={{ fontSize: 12, color: t.textMuted, marginTop: 4 }}>
-                {payRows.length} {payRows.length === 1 ? 'плащане' : 'плащания'}
+                {tr('common.paymentsCount', { count: payRows.length })}
               </Text>
             </Card>
           ) : null}
 
           {/* Active lease */}
           <View style={{ marginTop: spacing.xxl }}>
-            <SectionTitle>Текущ договор</SectionTitle>
+            <SectionTitle>{tr('tenantDetail.currentLease')}</SectionTitle>
             {activeLease && activeProperty ? (
               <Card>
-                <InfoRow label="Имот" value={activeProperty.name} onPress={() => router.push(`/property/${activeProperty.id}`)} />
-                <InfoRow label="Наем" value={`${formatMoney(activeLease.rentAmount, activeLease.currency as Currency)} / месец`} />
-                <InfoRow label="Ден за плащане" value={`${activeLease.paymentDay}-то число`} />
-                <InfoRow label="Начало" value={formatDate(activeLease.startDate)} />
-                {activeLease.depositAmount ? <InfoRow label="Депозит" value={formatMoney(activeLease.depositAmount, activeLease.currency as Currency)} /> : null}
+                <InfoRow label={tr('tenantDetail.property')} value={activeProperty.name} onPress={() => router.push(`/property/${activeProperty.id}`)} />
+                <InfoRow label={tr('propertyDetail.rent')} value={tr('common.perMonth', { amount: formatMoney(activeLease.rentAmount, activeLease.currency as Currency) })} />
+                <InfoRow label={tr('propertyDetail.paymentDayLabel')} value={tr('propertyDetail.paymentDayValue', { day: activeLease.paymentDay })} />
+                <InfoRow label={tr('propertyDetail.start')} value={formatDate(activeLease.startDate)} />
+                {activeLease.depositAmount ? <InfoRow label={tr('propertyDetail.deposit')} value={formatMoney(activeLease.depositAmount, activeLease.currency as Currency)} /> : null}
               </Card>
             ) : (
               <Card style={{ alignItems: 'center', paddingVertical: spacing.xxl }}>
-                <Text style={{ fontSize: 14, color: t.textSecondary, marginBottom: spacing.lg }}>Няма активен договор</Text>
-                <Button label="+ Добавяне на договор" onPress={openAddLease} />
+                <Text style={{ fontSize: 14, color: t.textSecondary, marginBottom: spacing.lg }}>{tr('tenantDetail.noActiveLease')}</Text>
+                <Button label={tr('tenantDetail.addLease')} onPress={openAddLease} />
               </Card>
             )}
           </View>
@@ -247,19 +249,19 @@ export default function TenantDetailScreen() {
           {/* Payment history */}
           {payRows.length > 0 ? (
             <View style={{ marginTop: spacing.xxl }}>
-              <SectionTitle>История на плащанията</SectionTitle>
+              <SectionTitle>{tr('tenantDetail.paymentHistory')}</SectionTitle>
               {payRows.map(({ payment, currency, propertyName }) => (
                 <Card key={payment.id} style={{ marginBottom: spacing.md }}>
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                     <View style={{ flex: 1 }}>
                       <Text style={{ fontSize: 15, fontWeight: '700', color: t.text }}>{formatPeriod(payment.period)}</Text>
                       <Text style={{ fontSize: 12, color: t.textMuted, marginTop: 3 }}>
-                        {[propertyName, payment.method ? METHOD_LABELS[payment.method] : null].filter(Boolean).join(' · ')}
+                        {[propertyName, payment.method ? methodLabel(payment.method) : null].filter(Boolean).join(' · ')}
                       </Text>
                     </View>
                     <View style={{ alignItems: 'flex-end', gap: 5 }}>
                       <Text style={{ fontSize: 16, fontWeight: '800', color: t.text }}>{formatMoney(payment.amount, currency)}</Text>
-                      <Badge label={PAYMENT_STATUS_LABELS[payment.status]} tone={PAYMENT_STATUS_TONE[payment.status]} />
+                      <Badge label={paymentStatusLabel(payment.status)} tone={PAYMENT_STATUS_TONE[payment.status]} />
                     </View>
                   </View>
                 </Card>
@@ -269,10 +271,10 @@ export default function TenantDetailScreen() {
             <View style={{ marginTop: spacing.lg }}>
               <EmptyState
                 icon="🧾"
-                title="Няма записани плащания"
-                message="Плащанията се записват от детайлния екран на имота."
+                title={tr('tenantDetail.noPaymentsTitle')}
+                message={tr('tenantDetail.noPaymentsMessage')}
                 action={activeProperty ? (
-                  <Button label="Към имота" variant="secondary" onPress={() => router.push(`/property/${activeProperty.id}`)} />
+                  <Button label={tr('tenantDetail.toProperty')} variant="secondary" onPress={() => router.push(`/property/${activeProperty.id}`)} />
                 ) : undefined}
               />
             </View>
@@ -281,7 +283,7 @@ export default function TenantDetailScreen() {
           {/* Delete */}
           {!activeLease ? (
             <View style={{ marginTop: spacing.xxxl }}>
-              <Button label="Изтриване на наемател" variant="danger" onPress={handleDelete} fullWidth />
+              <Button label={tr('tenantDetail.deleteTenant')} variant="danger" onPress={handleDelete} fullWidth />
             </View>
           ) : null}
         </ScrollView>
@@ -319,6 +321,7 @@ function EditTenantModal({ tenant, onClose, onSave }: {
   onClose: () => void;
   onSave: (data: { name: string; phone: string | null; email: string | null; notes: string | null }) => void;
 }) {
+  const { t: tr } = useTranslation();
   const [name, setName] = useState(tenant.name);
   const [phone, setPhone] = useState(tenant.phone ?? '');
   const [email, setEmail] = useState(tenant.email ?? '');
@@ -326,23 +329,23 @@ function EditTenantModal({ tenant, onClose, onSave }: {
   const [nameError, setNameError] = useState<string | undefined>();
 
   function handleSave() {
-    if (!name.trim()) { setNameError('Въведете име'); return; }
+    if (!name.trim()) { setNameError(tr('validation.enterName')); return; }
     onSave({ name: name.trim(), phone: phone.trim() || null, email: email.trim() || null, notes: notes.trim() || null });
   }
 
   return (
-    <SheetModal visible onClose={onClose} onSave={handleSave} title="Редактиране на наемател">
-      <Field label="Име *" error={nameError}>
-        <Input value={name} onChangeText={(v) => { setName(v); setNameError(undefined); }} placeholder="Пълно име" error={!!nameError} />
+    <SheetModal visible onClose={onClose} onSave={handleSave} title={tr('tenantDetail.editTitle')}>
+      <Field label={tr('tenants.nameLabel')} error={nameError}>
+        <Input value={name} onChangeText={(v) => { setName(v); setNameError(undefined); }} placeholder={tr('tenants.namePlaceholder')} error={!!nameError} />
       </Field>
-      <Field label="Телефон">
-        <Input value={phone} onChangeText={setPhone} placeholder="По избор" keyboardType="phone-pad" />
+      <Field label={tr('tenants.phoneLabel')}>
+        <Input value={phone} onChangeText={setPhone} placeholder={tr('common.optional')} keyboardType="phone-pad" />
       </Field>
-      <Field label="Имейл">
-        <Input value={email} onChangeText={setEmail} placeholder="По избор" keyboardType="email-address" autoCapitalize="none" />
+      <Field label={tr('tenants.emailLabel')}>
+        <Input value={email} onChangeText={setEmail} placeholder={tr('common.optional')} keyboardType="email-address" autoCapitalize="none" />
       </Field>
-      <Field label="Бележки">
-        <Input value={notes} onChangeText={setNotes} placeholder="По избор" multiline />
+      <Field label={tr('tenants.notesLabel')}>
+        <Input value={notes} onChangeText={setNotes} placeholder={tr('common.optional')} multiline />
       </Field>
     </SheetModal>
   );

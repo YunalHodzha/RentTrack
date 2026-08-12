@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { View, Text, KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTranslation } from 'react-i18next';
 import { Screen, Card, Field, PasswordInput, Button, Loading, useTheme, spacing } from '@/components/ui';
 import { toast } from '@/store/toast';
 import { supabase } from '@/services/supabase';
@@ -25,6 +26,7 @@ function parseFragment(url: string): URLSearchParams | null {
 
 export function ResetPasswordScreen({ url, onDone }: { url: string | null; onDone: () => void }) {
   const t = useTheme();
+  const { t: tr } = useTranslation();
   const insets = useSafeAreaInsets();
 
   const [phase, setPhase] = useState<Phase>('establishing');
@@ -59,8 +61,8 @@ export function ResetPasswordScreen({ url, onDone }: { url: string | null; onDon
 
   async function handleSave() {
     const next: typeof errors = {};
-    if (password.length < 6) next.password = 'Паролата трябва да е поне 6 символа';
-    if (confirmPassword !== password) next.confirm = 'Паролите не съвпадат';
+    if (password.length < 6) next.password = tr('validation.passwordMin');
+    if (confirmPassword !== password) next.confirm = tr('validation.passwordsDontMatch');
     setErrors(next);
     if (next.password || next.confirm || !supabase) return;
 
@@ -70,12 +72,12 @@ export function ResetPasswordScreen({ url, onDone }: { url: string | null; onDon
       if (error) {
         toast.error(
           /different from the old password/i.test(error.message)
-            ? 'Новата парола трябва да е различна от старата'
-            : 'Неуспешна смяна на паролата. Опитайте отново.',
+            ? tr('auth.passwordMustDifferOld')
+            : tr('auth.passwordChangeFailed'),
         );
         return;
       }
-      toast.success('Паролата е сменена успешно');
+      toast.success(tr('auth.passwordChanged'));
       // Сесията вече е активна (setSession от линка) — направо в приложението.
       onDone();
     } finally {
@@ -92,13 +94,13 @@ export function ResetPasswordScreen({ url, onDone }: { url: string | null; onDon
           <View style={{ alignItems: 'center', marginBottom: spacing.xxl }}>
             <Text style={{ fontSize: 34 }}>🔒</Text>
             <Text style={{ fontSize: 22, fontWeight: '800', color: t.text, marginTop: spacing.sm }}>
-              Невалиден линк
+              {tr('auth.invalidLinkTitle')}
             </Text>
             <Text style={{ fontSize: 14, color: t.textSecondary, marginTop: spacing.md, textAlign: 'center', lineHeight: 20 }}>
-              Линкът за нова парола е невалиден или е изтекъл. Заявете нов от „Забравена парола?" на екрана за вход.
+              {tr('auth.invalidLinkMessage')}
             </Text>
           </View>
-          <Button label="Обратно към вход" onPress={onDone} fullWidth />
+          <Button label={tr('auth.backToSignin')} onPress={onDone} fullWidth />
         </View>
       </Screen>
     );
@@ -114,14 +116,14 @@ export function ResetPasswordScreen({ url, onDone }: { url: string | null; onDon
 
           <View style={{ alignItems: 'center', marginBottom: spacing.xxl }}>
             <Text style={{ fontSize: 34 }}>🔑</Text>
-            <Text style={{ fontSize: 26, fontWeight: '800', color: t.text, marginTop: spacing.sm }}>Нова парола</Text>
+            <Text style={{ fontSize: 26, fontWeight: '800', color: t.text, marginTop: spacing.sm }}>{tr('auth.newPasswordTitle')}</Text>
             <Text style={{ fontSize: 14, color: t.textSecondary, marginTop: 4 }}>
-              Изберете нова парола за акаунта си
+              {tr('auth.newPasswordSubtitle')}
             </Text>
           </View>
 
           <Card>
-            <Field label="Нова парола" hint="Поне 6 символа" error={errors.password}>
+            <Field label={tr('auth.newPasswordLabel')} hint={tr('auth.passwordHint')} error={errors.password}>
               <PasswordInput
                 value={password}
                 onChangeText={(v) => { setPassword(v); setErrors((e) => ({ ...e, password: undefined })); }}
@@ -131,7 +133,7 @@ export function ResetPasswordScreen({ url, onDone }: { url: string | null; onDon
                 error={!!errors.password}
               />
             </Field>
-            <Field label="Повторете паролата" error={errors.confirm}>
+            <Field label={tr('auth.repeatPasswordLabel')} error={errors.confirm}>
               <PasswordInput
                 value={confirmPassword}
                 onChangeText={(v) => { setConfirmPassword(v); setErrors((e) => ({ ...e, confirm: undefined })); }}
@@ -143,7 +145,7 @@ export function ResetPasswordScreen({ url, onDone }: { url: string | null; onDon
             </Field>
 
             <Button
-              label={submitting ? 'Моля, изчакайте…' : 'Запази'}
+              label={submitting ? tr('common.pleaseWait') : tr('common.save')}
               onPress={handleSave}
               disabled={submitting}
               fullWidth

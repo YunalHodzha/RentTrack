@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { View, Text, FlatList, RefreshControl } from 'react-native';
 import { router } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import { db } from '@/db/client';
 import { tenants, leases } from '@/db/schema';
 import { useAppStore } from '@/store';
@@ -23,6 +24,7 @@ import { deleteCascadeWarning } from '@/lib/domain';
 
 export default function TenantsScreen() {
   const t = useTheme();
+  const { t: tr } = useTranslation();
   const { tenants: list, setTenants } = useAppStore();
   const [activeIds, setActiveIds] = useState<Set<string>>(new Set());
   const [modalVisible, setModalVisible] = useState(false);
@@ -71,12 +73,12 @@ export default function TenantsScreen() {
       await loadTenants();
       // Верижно CTA: водим към новия наемател, където договор се добавя с picker
       // за свободен имот (Задача 2). Дискретно, в toast-а.
-      toast.success('Наемателят е добавен', {
-        label: 'Добави договор',
+      toast.success(tr('tenants.added'), {
+        label: tr('tenants.addLeaseCta'),
         onPress: () => router.push(`/tenant/${data.id}`),
       });
     } catch {
-      toast.error('Неуспешно добавяне на наемателя');
+      toast.error(tr('tenants.addFailed'));
     } finally {
       setModalVisible(false);
     }
@@ -92,22 +94,22 @@ export default function TenantsScreen() {
       const tenantLeases = await db.select().from(leases)
         .where(ownedAndLive(leases, uid, eq(leases.tenantId, item.id)));
       if (tenantLeases.some((l) => l.status === 'active')) {
-        toast.error('Изтриването е блокирано: има активен договор');
+        toast.error(tr('common.deleteBlockedActiveLease'));
         return false;
       }
-      const base = `Сигурни ли сте, че искате да изтриете „${item.name}“?`;
+      const base = tr('tenants.deleteConfirm', { name: item.name });
       const ok = await confirm({
-        title: 'Изтриване на наемател',
+        title: tr('tenants.deleteTitle'),
         message: tenantLeases.length > 0 ? `${base} ${deleteCascadeWarning(item.name)}` : base,
-        confirmLabel: 'Изтрий',
+        confirmLabel: tr('common.delete'),
         tone: 'danger',
       });
       if (!ok) return false;
       await softDeleteTenant(db, item.id);
-      toast.success('Наемателят е изтрит');
+      toast.success(tr('tenants.deleted'));
       return true;
     } catch {
-      toast.error('Неуспешно изтриране на наемателя');
+      toast.error(tr('tenants.deleteFailed'));
       return false;
     }
   }
@@ -128,7 +130,7 @@ export default function TenantsScreen() {
             {item.phone ? <Text style={{ fontSize: 13, color: t.textSecondary, marginTop: 2 }}>{item.phone}</Text> : null}
             {item.email ? <Text style={{ fontSize: 13, color: t.textMuted, marginTop: 1 }} numberOfLines={1}>{item.email}</Text> : null}
           </View>
-          {activeIds.has(item.id) ? <Badge label="Активен наем" tone="success" /> : null}
+          {activeIds.has(item.id) ? <Badge label={tr('tenants.activeLease')} tone="success" /> : null}
         </View>
       </Card>
     </SwipeableRow>
@@ -136,17 +138,17 @@ export default function TenantsScreen() {
 
   return (
     <Screen>
-      <Header title="Наематели" subtitle={`${list.length} ${list.length === 1 ? 'наемател' : 'наематели'}`} />
+      <Header title={tr('tenants.title')} subtitle={tr('common.tenantsCount', { count: list.length })} />
 
       {error && list.length === 0 ? (
-        <ErrorState message="Наемателите не можаха да се заредят." onRetry={loadTenants} />
+        <ErrorState message={tr('tenants.loadFailed')} onRetry={loadTenants} />
       ) : phase === 'skeleton' ? (
         <ListSkeleton />
       ) : phase === 'pending' ? null : (
         <View style={{ flex: 1 }}>
           {list.length > 0 ? (
             <View style={{ paddingHorizontal: spacing.xl, paddingBottom: spacing.md }}>
-              <Input value={query} onChangeText={setQuery} placeholder="Търсене по име или телефон" autoCapitalize="none" />
+              <Input value={query} onChangeText={setQuery} placeholder={tr('tenants.searchPlaceholder')} autoCapitalize="none" />
             </View>
           ) : null}
           <FlatList
@@ -165,12 +167,12 @@ export default function TenantsScreen() {
               list.length === 0 ? (
                 <EmptyState
                   icon="👥"
-                  title="Все още няма наематели"
-                  message="Добавете първия си наемател, за да започнете."
-                  action={<Button label="Добави наемател" onPress={() => setModalVisible(true)} />}
+                  title={tr('tenants.emptyTitle')}
+                  message={tr('tenants.emptyMessage')}
+                  action={<Button label={tr('tenants.addTenant')} onPress={() => setModalVisible(true)} />}
                 />
               ) : (
-                <EmptyState icon="🔍" title="Няма съвпадения" message="Опитайте друго търсене." />
+                <EmptyState icon="🔍" title={tr('tenants.noMatchesTitle')} message={tr('tenants.noMatchesMessage')} />
               )
             }
           />
@@ -189,6 +191,7 @@ function AddTenantModal({ visible, onClose, onSave }: {
   onClose: () => void;
   onSave: (data: NewTenant) => void;
 }) {
+  const { t: tr } = useTranslation();
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
@@ -198,7 +201,7 @@ function AddTenantModal({ visible, onClose, onSave }: {
   function reset() { setName(''); setPhone(''); setEmail(''); setNotes(''); setNameError(undefined); }
 
   function handleSave() {
-    if (!name.trim()) { setNameError('Въведете име'); return; }
+    if (!name.trim()) { setNameError(tr('validation.enterName')); return; }
     onSave({ id: generateId(), name: name.trim(), phone: phone.trim() || null, email: email.trim() || null, notes: notes.trim() || null, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
     reset();
   }
@@ -206,18 +209,18 @@ function AddTenantModal({ visible, onClose, onSave }: {
   function handleClose() { reset(); onClose(); }
 
   return (
-    <SheetModal visible={visible} onClose={handleClose} onSave={handleSave} title="Нов наемател">
-      <Field label="Име *" error={nameError}>
-        <Input value={name} onChangeText={(v) => { setName(v); setNameError(undefined); }} placeholder="Пълно име" error={!!nameError} />
+    <SheetModal visible={visible} onClose={handleClose} onSave={handleSave} title={tr('tenants.newTenant')}>
+      <Field label={tr('tenants.nameLabel')} error={nameError}>
+        <Input value={name} onChangeText={(v) => { setName(v); setNameError(undefined); }} placeholder={tr('tenants.namePlaceholder')} error={!!nameError} />
       </Field>
-      <Field label="Телефон">
-        <Input value={phone} onChangeText={setPhone} placeholder="По избор" keyboardType="phone-pad" />
+      <Field label={tr('tenants.phoneLabel')}>
+        <Input value={phone} onChangeText={setPhone} placeholder={tr('common.optional')} keyboardType="phone-pad" />
       </Field>
-      <Field label="Имейл">
-        <Input value={email} onChangeText={setEmail} placeholder="По избор" keyboardType="email-address" autoCapitalize="none" />
+      <Field label={tr('tenants.emailLabel')}>
+        <Input value={email} onChangeText={setEmail} placeholder={tr('common.optional')} keyboardType="email-address" autoCapitalize="none" />
       </Field>
-      <Field label="Бележки">
-        <Input value={notes} onChangeText={setNotes} placeholder="По избор" multiline />
+      <Field label={tr('tenants.notesLabel')}>
+        <Input value={notes} onChangeText={setNotes} placeholder={tr('common.optional')} multiline />
       </Field>
     </SheetModal>
   );

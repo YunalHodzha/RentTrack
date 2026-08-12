@@ -1,3 +1,4 @@
+import { t } from 'i18next';
 import { eq, getTableColumns, inArray } from 'drizzle-orm';
 import { leases, payments, properties, tenants } from '@/db/schema';
 import type { Lease, NewLease, NewPayment, NewProperty, NewTenant, Payment, Property, Tenant } from '@/db/schema';
@@ -53,7 +54,7 @@ export function parseImportFile(json: string): ImportFile {
   try {
     parsed = JSON.parse(json);
   } catch {
-    throw new Error('Невалиден JSON файл.');
+    throw new Error(t('import.invalidJSON'));
   }
 
   const data = parsed as Partial<ImportFile> | null;
@@ -64,19 +65,19 @@ export function parseImportFile(json: string): ImportFile {
     !Array.isArray(data.leases) ||
     !Array.isArray(data.payments)
   ) {
-    throw new Error('Файлът не е валиден Имотник експорт.');
+    throw new Error(t('import.notAnExport'));
   }
   if (data.version !== undefined && data.version !== EXPORT_VERSION) {
-    throw new Error(`Неподдържана версия на експорта (${String(data.version)}).`);
+    throw new Error(t('import.unsupportedVersion', { version: String(data.version) }));
   }
   if (data.version === undefined && typeof data.exportDate !== 'string') {
-    throw new Error('Файлът не е валиден Имотник експорт (липсва version / exportDate).');
+    throw new Error(t('import.missingVersion'));
   }
   for (const rows of [data.properties, data.tenants, data.leases, data.payments] as unknown[][]) {
     for (const row of rows) {
       const id = (row as { id?: unknown } | null)?.id;
       if (!row || typeof row !== 'object' || typeof id !== 'string' || id.length === 0) {
-        throw new Error('Файлът съдържа запис без валиден идентификатор.');
+        throw new Error(t('import.rowWithoutId'));
       }
     }
   }

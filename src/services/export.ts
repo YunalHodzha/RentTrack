@@ -1,5 +1,6 @@
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
+import { t } from 'i18next';
 import { db } from '@/db/client';
 import { properties, leases, tenants, payments } from '@/db/schema';
 import type { Property, Lease, Tenant, Payment } from '@/db/schema';
@@ -68,22 +69,22 @@ export async function exportDataAsCSV(): Promise<string> {
   const lines: string[] = [];
 
   // Properties header and data
-  lines.push('=== ИМОТИ ===');
-  lines.push('ID,Тип,Име,Адрес,Статус,Бележки,Създан');
+  lines.push(`=== ${t('export.sectionProperties')} ===`);
+  lines.push(t('export.headerProperties'));
   propsData.forEach((p) => {
     lines.push([p.id, p.type, p.name, p.address, p.status, p.notes, p.createdAt].map((v) => escapeCSV(v)).join(','));
   });
 
   lines.push('');
-  lines.push('=== НАЕМАТЕЛИ ===');
-  lines.push('ID,Име,Телефон,Имейл,Бележки,Създан');
-  tenantsData.forEach((t) => {
-    lines.push([t.id, t.name, t.phone, t.email, t.notes, t.createdAt].map((v) => escapeCSV(v)).join(','));
+  lines.push(`=== ${t('export.sectionTenants')} ===`);
+  lines.push(t('export.headerTenants'));
+  tenantsData.forEach((tn) => {
+    lines.push([tn.id, tn.name, tn.phone, tn.email, tn.notes, tn.createdAt].map((v) => escapeCSV(v)).join(','));
   });
 
   lines.push('');
-  lines.push('=== ДОГОВОРИ ===');
-  lines.push('ID,Имот ID,Наемател ID,Наем,Валута,Ден за плащане,Начало,Край,Депозит,Статус,Бележки');
+  lines.push(`=== ${t('export.sectionLeases')} ===`);
+  lines.push(t('export.headerLeases'));
   leasesData.forEach((l) => {
     lines.push(
       [
@@ -105,8 +106,8 @@ export async function exportDataAsCSV(): Promise<string> {
   });
 
   lines.push('');
-  lines.push('=== ПЛАЩАНИЯ ===');
-  lines.push('ID,Договор ID,Период,Сума,Платено на,Статус,Метод,Бележки');
+  lines.push(`=== ${t('export.sectionPayments')} ===`);
+  lines.push(t('export.headerPayments'));
   paymentsData.forEach((p) => {
     lines.push(
       [p.id, p.leaseId, p.period, p.amount, p.paidDate, p.status, p.method, p.notes]
@@ -148,12 +149,12 @@ export async function shareDataExport(format: 'json' | 'csv'): Promise<void> {
   const uri = writeExportFile(content, format);
 
   if (!(await Sharing.isAvailableAsync())) {
-    throw new Error('Споделянето не е достъпно на това устройство.');
+    throw new Error(t('export.sharingUnavailable'));
   }
   await Sharing.shareAsync(uri, {
     mimeType: format === 'json' ? 'application/json' : 'text/csv',
     UTI: format === 'json' ? 'public.json' : 'public.comma-separated-values-text',
-    dialogTitle: format === 'json' ? 'Имотник експорт (JSON)' : 'Имотник експорт (CSV)',
+    dialogTitle: format === 'json' ? t('export.dialogTitleJSON') : t('export.dialogTitleCSV'),
   });
 }
 

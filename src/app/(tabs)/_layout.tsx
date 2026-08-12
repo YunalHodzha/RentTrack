@@ -1,10 +1,12 @@
 import { Tabs } from 'expo-router';
 import { Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTranslation } from 'react-i18next';
 import { useTheme } from '@/theme';
 
 export default function TabsLayout() {
   const t = useTheme();
+  const { t: tr } = useTranslation();
   const insets = useSafeAreaInsets();
   // Respect the bottom safe-area inset (Android nav buttons / iOS home indicator)
   // so the tab bar never sits underneath the system navigation.
@@ -29,19 +31,19 @@ export default function TabsLayout() {
       }}>
       <Tabs.Screen
         name="index"
-        options={{ title: 'Табло', tabBarIcon: ({ focused }) => <TabIcon icon="📊" focused={focused} /> }}
+        options={{ title: tr('tabs.dashboard'), tabBarIcon: ({ focused }) => <TabIcon icon="📊" focused={focused} /> }}
       />
       <Tabs.Screen
         name="properties"
-        options={{ title: 'Имоти', tabBarIcon: ({ focused }) => <TabIcon icon="🏠" focused={focused} /> }}
+        options={{ title: tr('tabs.properties'), tabBarIcon: ({ focused }) => <TabIcon icon="🏠" focused={focused} /> }}
       />
       <Tabs.Screen
         name="tenants"
-        options={{ title: 'Наематели', tabBarIcon: ({ focused }) => <TabIcon icon="👥" focused={focused} /> }}
+        options={{ title: tr('tabs.tenants'), tabBarIcon: ({ focused }) => <TabIcon icon="👥" focused={focused} /> }}
       />
       <Tabs.Screen
         name="settings"
-        options={{ title: 'Настройки', tabBarIcon: ({ focused }) => <TabIcon icon="⚙️" focused={focused} /> }}
+        options={{ title: tr('tabs.settings'), tabBarIcon: ({ focused }) => <TabIcon icon="⚙️" focused={focused} /> }}
       />
     </Tabs>
   );

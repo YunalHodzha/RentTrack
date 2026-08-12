@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { View, Text, ScrollView, TouchableOpacity } from 'react-native';
 import { router } from 'expo-router';
 import { format } from 'date-fns';
+import { useTranslation } from 'react-i18next';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { db } from '@/db/client';
 import { properties, leases, payments } from '@/db/schema';
@@ -20,6 +21,7 @@ import { onboardingSteps, type OnboardingStep } from '@/lib/onboarding';
 
 export default function DashboardScreen() {
   const t = useTheme();
+  const { t: tr } = useTranslation();
   const { properties: props, leases: leaseList, payments: payList, setProperties, setLeases, setPayments } = useAppStore();
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState(false);
@@ -142,9 +144,9 @@ export default function DashboardScreen() {
       await savePayments(paymentLease.id, 'add', rows);
       await loadAll();
       await schedulePaymentReminders();
-      toast.success(rows.length > 1 ? 'Плащанията са записани' : 'Плащането е записано');
+      toast.success(tr('dashboard.paymentSaved', { count: rows.length }));
     } catch {
-      toast.error('Неуспешно записване на плащането');
+      toast.error(tr('dashboard.paymentSaveFailed'));
     } finally {
       setPaymentLease(null);
     }
@@ -160,10 +162,10 @@ export default function DashboardScreen() {
   return (
     <>
     <ScrollView style={{ flex: 1, backgroundColor: t.bg }} contentContainerStyle={{ paddingBottom: 40 }}>
-      <Header title="Табло" subtitle={monthCapitalized} />
+      <Header title={tr('dashboard.title')} subtitle={monthCapitalized} />
 
       {error && props.length === 0 ? (
-        <ErrorState message="Данните не можаха да се заредят." onRetry={loadAll} />
+        <ErrorState message={tr('dashboard.loadFailed')} onRetry={loadAll} />
       ) : phase === 'skeleton' ? (
         <DashboardSkeleton />
       ) : phase === 'pending' ? null : (
@@ -178,7 +180,7 @@ export default function DashboardScreen() {
             shadowColor: t.brandSurface,
           }}>
           <Text style={{ color: 'rgba(255,255,255,0.85)', fontSize: 13, fontWeight: '700', letterSpacing: 0.4 }}>
-            ОЧАКВАН МЕСЕЧЕН ДОХОД
+            {tr('dashboard.expectedMonthlyIncome')}
           </Text>
           <Text style={{ color: t.onBrandSurface, fontSize: 34, fontWeight: '800', marginTop: 8, letterSpacing: -0.5 }}>
             {fmtMap(incomeBy)}
@@ -188,9 +190,9 @@ export default function DashboardScreen() {
               flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
               marginTop: spacing.lg, paddingTop: spacing.lg, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.2)',
             }}>
-            <HeroStat label="Активни договори" value={String(activeLeases.length)} />
-            <HeroStat label="Имоти" value={String(props.length)} />
-            <HeroStat label="Заетост" value={`${occupancyRate}%`} />
+            <HeroStat label={tr('dashboard.activeLeases')} value={String(activeLeases.length)} />
+            <HeroStat label={tr('dashboard.propertiesStat')} value={String(props.length)} />
+            <HeroStat label={tr('dashboard.occupancy')} value={`${occupancyRate}%`} />
           </View>
         </View>
 
@@ -199,22 +201,22 @@ export default function DashboardScreen() {
 
         {/* Collected / outstanding this month */}
         <View style={{ flexDirection: 'row', gap: spacing.md }}>
-          <StatTile label="Събрано" sub={monthCapitalized} value={fmtMap(collectedBy)} tone="success" />
-          <StatTile label="Дължимо" sub={monthCapitalized} value={fmtMap(owedBy)} tone={totalOwed > 0 ? 'warning' : 'success'} />
+          <StatTile label={tr('dashboard.collected')} sub={monthCapitalized} value={fmtMap(collectedBy)} tone="success" />
+          <StatTile label={tr('dashboard.owed')} sub={monthCapitalized} value={fmtMap(owedBy)} tone={totalOwed > 0 ? 'warning' : 'success'} />
         </View>
 
         {/* Бързо записване на плащане (избор на договор → формата за плащане) */}
         {recordableLeases.length > 0 ? (
-          <Button label="+ Запиши плащане" onPress={openRecordPayment} fullWidth />
+          <Button label={tr('dashboard.recordPayment')} onPress={openRecordPayment} fullWidth />
         ) : null}
 
         {/* Occupancy */}
         {props.length > 0 ? (
           <Card>
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.md }}>
-              <Text style={{ fontSize: 15, fontWeight: '700', color: t.text }}>Заетост</Text>
+              <Text style={{ fontSize: 15, fontWeight: '700', color: t.text }}>{tr('dashboard.occupancy')}</Text>
               <Text style={{ fontSize: 14, fontWeight: '700', color: t.textSecondary }}>
-                {rentedCount} / {props.length} имота
+                {tr('dashboard.occupancyCount', { rented: rentedCount, count: props.length })}
               </Text>
             </View>
             <ProgressBar value={occupancyRate} tone={occupancyRate >= 70 ? 'success' : 'primary'} />
@@ -224,7 +226,7 @@ export default function DashboardScreen() {
         {/* Reports button */}
         {props.length > 0 ? (
           <Button
-            label="📊 Справки и отчети"
+            label={tr('dashboard.reportsButton')}
             onPress={() => router.push('/reports')}
             fullWidth
           />
@@ -236,10 +238,12 @@ export default function DashboardScreen() {
             <View style={{ flexDirection: 'row', gap: spacing.md, alignItems: 'flex-start' }}>
               <Text style={{ fontSize: 22 }}>⚠️</Text>
               <View style={{ flex: 1 }}>
-                <Text style={{ fontSize: 15, fontWeight: '800', color: t.warning }}>Просрочени плащания</Text>
+                <Text style={{ fontSize: 15, fontWeight: '800', color: t.warning }}>{tr('dashboard.overdueTitle')}</Text>
                 <Text style={{ fontSize: 13, color: t.warning, marginTop: 4, lineHeight: 19 }}>
-                  {overdueLeaseCount} договор{overdueLeaseCount === 1 ? '' : 'а'} с{' '}
-                  {overduePeriodCount === 1 ? '1 неплатен месец' : `${overduePeriodCount} неплатени месеца`} след падежа, вкл. минали периоди.
+                  {tr('dashboard.overdueSummary', {
+                    leases: tr('dashboard.overdueLeases', { count: overdueLeaseCount }),
+                    months: tr('dashboard.overdueMonths', { count: overduePeriodCount }),
+                  })}
                 </Text>
               </View>
             </View>
@@ -252,9 +256,9 @@ export default function DashboardScreen() {
           <View style={{ marginTop: spacing.xxl }}>
             <EmptyState
               icon="🏠"
-              title="Добре дошли в Имотник"
-              message="Започнете, като добавите първия си имот в раздел „Имоти“."
-              action={<Button label="Добави имот" onPress={() => router.push('/(tabs)/properties')} />}
+              title={tr('dashboard.welcomeTitle')}
+              message={tr('dashboard.welcomeMessage')}
+              action={<Button label={tr('dashboard.addProperty')} onPress={() => router.push('/(tabs)/properties')} />}
             />
           </View>
         ) : null}
@@ -297,8 +301,9 @@ function LeaseSelectModal({ leases, properties, onSelect, onClose }: {
   onClose: () => void;
 }) {
   const t = useTheme();
+  const { t: tr } = useTranslation();
   return (
-    <SheetModal visible onClose={onClose} title="Изберете договор">
+    <SheetModal visible onClose={onClose} title={tr('dashboard.selectLease')}>
       <View style={{ gap: spacing.md }}>
         {leases.map(({ lease, overdue, owesCurrent }) => {
           const propName = properties.find((p) => p.id === lease.propertyId)?.name ?? '—';
@@ -308,10 +313,10 @@ function LeaseSelectModal({ leases, properties, onSelect, onClose }: {
                 <View style={{ flex: 1, marginRight: spacing.md }}>
                   <Text style={{ fontSize: 15, fontWeight: '700', color: t.text }} numberOfLines={1}>{propName}</Text>
                   <Text style={{ fontSize: 13, color: t.textSecondary, marginTop: 2 }}>
-                    {formatMoney(lease.rentAmount, lease.currency as Currency)} / месец
+                    {tr('common.perMonth', { amount: formatMoney(lease.rentAmount, lease.currency as Currency) })}
                   </Text>
                 </View>
-                {overdue ? <Badge label="Просрочен" tone="danger" /> : owesCurrent ? <Badge label="Дължи" tone="warning" /> : null}
+                {overdue ? <Badge label={tr('dashboard.overdueBadge')} tone="danger" /> : owesCurrent ? <Badge label={tr('dashboard.owesBadge')} tone="warning" /> : null}
               </View>
             </Card>
           );
@@ -328,19 +333,20 @@ function LeaseSelectModal({ leases, properties, onSelect, onClose }: {
  */
 function OnboardingCard({ steps, onHide }: { steps: OnboardingStep[]; onHide: () => void }) {
   const t = useTheme();
+  const { t: tr } = useTranslation();
   const doneCount = steps.filter((s) => s.done).length;
   // Договорите се създават от екрана на имота, но първо трябва наемател —
   // затова стъпка 2 води към таб „Наематели".
   const targets: Record<OnboardingStep['key'], { route: '/(tabs)/properties' | '/(tabs)/tenants'; hint: string }> = {
-    property: { route: '/(tabs)/properties', hint: 'Раздел „Имоти“ → бутон +' },
-    lease: { route: '/(tabs)/tenants', hint: 'Добавете наемател, после договор от екрана на имота' },
-    payment: { route: '/(tabs)/properties', hint: 'Записва се от екрана на имота' },
+    property: { route: '/(tabs)/properties', hint: tr('onboarding.hintProperty') },
+    lease: { route: '/(tabs)/tenants', hint: tr('onboarding.hintLease') },
+    payment: { route: '/(tabs)/properties', hint: tr('onboarding.hintPayment') },
   };
   return (
     <Card>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        <Text style={{ fontSize: 15, fontWeight: '800', color: t.text }}>Първи стъпки</Text>
-        <TouchableOpacity onPress={onHide} hitSlop={10} accessibilityRole="button" accessibilityLabel="Скрий първите стъпки">
+        <Text style={{ fontSize: 15, fontWeight: '800', color: t.text }}>{tr('onboarding.title')}</Text>
+        <TouchableOpacity onPress={onHide} hitSlop={10} accessibilityRole="button" accessibilityLabel={tr('onboarding.hideA11y')}>
           <Text style={{ fontSize: 15, fontWeight: '700', color: t.textMuted }}>✕</Text>
         </TouchableOpacity>
       </View>
