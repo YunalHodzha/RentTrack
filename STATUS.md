@@ -4,6 +4,15 @@
 
 ---
 
+## Публикувани версии
+
+| Версия | versionCode | Дата | Съдържание | Канал |
+|---|---|---|---|---|
+| 1.1.0 | 3 | 12.08.2026 | BG/EN локализация | Alpha (closed testing), ръчно качване |
+| 1.1.1 | 4 | 12.08.2026 | Sentry поправки + .easignore | Alpha (closed testing), първи автоматичен submit |
+
+---
+
 ## Свършено
 
 ### Основа (Phase 0)
@@ -48,8 +57,9 @@
 
 ### Локализация (BG/EN) — 2026-08-12
 - [x] Пълна i18n инфраструктура: `i18next` + `react-i18next` + `expo-localization` (+ `intl-pluralrules` полифил — Hermes няма `Intl.PluralRules`)
-- [x] Всички низове в `src/i18n/locales/bg.json` / `en.json`, организирани по namespace-и (common, tabs, dashboard, properties, tenants, leases, payments, reports, settings, auth, sync, notifications, validation, enums…)
-- [x] Избор на език: запазен избор в AsyncStorage (`app_language`) → иначе езикът на устройството (bg → български, всичко друго → английски); init в root layout-а ПРЕДИ екраните (без мигане на грешен език)
+- [x] Всички низове (~330) в `src/i18n/locales/bg.json` / `en.json`, организирани по namespace-и (common, tabs, dashboard, properties, tenants, leases, payments, reports, settings, auth, sync, notifications, validation, enums…)
+- [x] Избор на език: запазен избор в AsyncStorage (`app_language`) → иначе езикът на устройството (bg → български, всичко друго → английски)
+- [x] Синхронен i18n init на модулно ниво (без `NO_I18NEXT_INSTANCE` предупреждение при старт); асинхронната част (AsyncStorage) догонва преди рендер на екраните — без мигане на грешен език
 - [x] Превключвател „Език / Language" в Настройки (Български / English) — мигновена смяна без рестарт + автоматично преплануване на известията на новия език
 - [x] Превключвател за език на auth екрана (вход/регистрация/забравена парола) — флаг + код (🇧🇬 BG / 🇬🇧 EN) горе вдясно, абсолютно позициониран в safe area, достъпен и при отворена клавиатура; пише избора през setAppLanguage
 - [x] Етикетите за типове/статуси/методи на плащане през `t()` (`typeLabel`, `statusLabel`, `methodLabel`, `paymentStatusLabel` в `src/lib/domain.ts`); стойностите на enum-ите в базата не се превеждат
@@ -58,6 +68,16 @@
 - [x] Известията (дневен дайджест) се генерират с `t()`; при смяна на език се пресъздават на новия
 - [x] CSV експорт секции/колони, sharing диалози и импорт грешки — локализирани
 - [x] Тестовете инициализират i18next с `bg` (jest.setup.ts) — 112/112 минават; `tsc --noEmit` и lint чисти
+
+### Release инфраструктура (Phase 5C) — 2026-08-12
+- [x] **Sentry поправен за production** — `EXPO_PUBLIC_SENTRY_DSN` добавен в EAS env (production + preview); `getSentryExpoConfig` в `metro.config.js` за Debug ID инжектиране; explicit плъгин конфигурация. Потвърден работещ release `com.imotnik@1.1.1+4` със source maps.
+- [x] **`.easignore`** — билд архивът намален от ~420 MB на **1.7 MB** (основен виновник: Imotnik.zip). Внимание: когато `.easignore` съществува, EAS го ползва ВМЕСТО `.gitignore`, затова файлът започва с пълно копие на `.gitignore`.
+- [x] **Автоматичен EAS Submit** — Google Service Account (`eas-play-submit@imotnik-play-publishing`) с права „Пускане на приложения в тестовите канали"; ключ в `google-play-service-account.json` (в `.gitignore` + `.easignore` — `eas submit` го чете локално, не пътува в билд архива); `eas.json` `submit.production.android` със `serviceAccountKeyPath` + `track: alpha`; Google Play Android Developer API активиран в GCP проекта `imotnik-play-publishing`.
+- [x] **Release цикъл** вече е две команди:
+  ```
+  npx eas-cli build --platform android --profile production
+  npx eas-cli submit --platform android --latest
+  ```
 
 ### Детайлен екран на наемател (`/tenant/[id]`) — ново
 - [x] Преглед на наемателя с аватар и контактна информация
@@ -243,12 +263,14 @@
 - [x] **`app.json` bundle ID** — `android.package` + `ios.bundleIdentifier` = `com.imotnik`
 - [x] **`eas.json`** — профили development / preview / production; `cli.appVersionSource: remote`
 - [x] `eas init` (свързване с EAS проекта / `projectId`)
-- [ ] Google Play Developer акаунт ($25 еднократно), Apple Developer Program ($99/год.)
-- [ ] Първи EAS production билд + инсталация на реално устройство
+- [x] Google Play Developer акаунт (публикувани версии в Alpha — виж „Публикувани версии"); Apple Developer Program ($99/год.) — предстои
+- [x] Първи EAS production билд + инсталация на реално устройство
+- [x] Автоматичен submit към Google Play (alpha track) — виж „Release инфраструктура (Phase 5C)"
 > Бележка: `scheme` вече е `imotnik` (сменена на 2026-07-15) — deep link-ът е `imotnik://reset-password`; Redirect URL-ите в Supabase да се добавят с новата схема.
 
 ### Phase 5C — Мек старт и публикуване
-- [ ] TestFlight (iOS) + Internal testing track (Android) с 5–10 тестери
+- [x] Android: Alpha (closed testing) track с публикувани 1.1.0 / 1.1.1 — виж „Публикувани версии" и „Release инфраструктура (Phase 5C)"
+- [ ] TestFlight (iOS) + 5–10 тестери в Alpha канала
 - [ ] Екранни снимки, описание, ключови думи на български
 - [ ] 2–3 седмици обратна връзка → submit за ревю
 - Пуска се напълно безплатно — монетизацията идва в Phase 6
