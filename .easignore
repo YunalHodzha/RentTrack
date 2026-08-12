@@ -1,0 +1,81 @@
+# Когато .easignore съществува, EAS ползва НЕГО вместо .gitignore —
+# затова първо е копие на .gitignore, после допълнения само за билд архива.
+
+# --- от .gitignore ---
+
+# dependencies
+node_modules/
+
+# Expo
+.expo/
+dist/
+web-build/
+expo-env.d.ts
+
+# Native
+.kotlin/
+*.orig.*
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+
+# Metro
+.metro-health-check*
+
+# generated native folders
+/ios
+/android
+
+# debug
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+
+# macOS
+.DS_Store
+*.pem
+
+# environment variables
+.env
+.env.local
+.env*.local
+
+# typescript
+*.tsbuildinfo
+
+# editor
+.idea/
+
+# testing
+coverage/
+
+# --- допълнения само за EAS билд архива ---
+
+# Google Play service account ключ — eas submit го чете локално, не от архива
+google-play-service-account.json
+
+# големи/ненужни за билда файлове
+Imotnik.zip
+
+# документация
+README.md
+STATUS.md
+ROADMAP.md
+REVIEW.md
+AGENTS.md
+CLAUDE.md
+LICENSE
+
+# CI / editor
+.github/
+.vscode/
+.claude/
+
+# тестове
+**/__tests__/
+*.test.ts
+*.test.tsx
+jest.setup.ts
+jest.config.js

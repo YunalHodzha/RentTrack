@@ -5,5 +5,12 @@
     "preview": { "distribution": "internal", "android": { "buildType": "apk" } },
     "production": { "android": { "buildType": "app-bundle" }, "autoIncrement": true }
   },
-  "submit": { "production": {} }
+  "submit": {
+    "production": {
+      "android": {
+        "serviceAccountKeyPath": "./google-play-service-account.json",
+        "track": "alpha"
+      }
+    }
+  }
 }
