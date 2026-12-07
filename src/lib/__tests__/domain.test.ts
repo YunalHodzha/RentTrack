@@ -327,3 +327,11 @@ describe('domain utilities', () => {
     });
   });
 });
+
+describe('todayISO', () => {
+  it('ползва местната дата, не UTC (00:30 местно не е вчера)', () => {
+    const { todayISO } = jest.requireActual('@/lib/domain') as typeof import('@/lib/domain');
+    expect(todayISO(new Date(2026, 2, 5, 0, 30))).toBe('2026-03-05');
+    expect(todayISO(new Date(2026, 11, 31, 23, 59))).toBe('2026-12-31');
+  });
+});

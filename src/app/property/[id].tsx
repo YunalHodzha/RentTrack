@@ -27,7 +27,7 @@ import { useDelayedFlag } from '@/hooks/use-loading-state';
 import {
   TYPE_ICONS, STATUS_TONE, PAYMENT_STATUS_TONE,
   typeLabel, statusLabel, methodLabel, paymentStatusLabel, propertyTypeOptions,
-  formatMoney, formatPeriod, formatDate, deleteCascadeWarning, type Currency,
+  formatMoney, formatPeriod, formatDate, deleteCascadeWarning, todayISO, type Currency,
 } from '@/lib/domain';
 
 export default function PropertyDetailScreen() {
@@ -129,7 +129,7 @@ export default function PropertyDetailScreen() {
     });
     if (!ok) return;
     try {
-      const today = new Date().toISOString().split('T')[0];
+      const today = todayISO();
       const now = new Date().toISOString();
       await db.update(leases).set({ status: 'ended', endDate: today, updatedAt: now }).where(eq(leases.id, activeLease.id));
       await db.update(properties).set({ status: 'free', updatedAt: now }).where(eq(properties.id, property.id));

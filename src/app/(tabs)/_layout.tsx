@@ -1,4 +1,6 @@
+import { useEffect } from 'react';
 import { Tabs } from 'expo-router';
+import { onNavigatorReady, onNavigatorUnmounted } from '@/services/notifications';
 import { Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
@@ -11,6 +13,12 @@ export default function TabsLayout() {
   // Respect the bottom safe-area inset (Android nav buttons / iOS home indicator)
   // so the tab bar never sits underneath the system navigation.
   const bottomPad = Math.max(insets.bottom, 10);
+
+  // Оттук навигацията е готова — отваря имота от натиснато известие (вкл. студен старт).
+  useEffect(() => {
+    void onNavigatorReady();
+    return onNavigatorUnmounted;
+  }, []);
 
   return (
     <Tabs

@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import { db } from './client';
 import { payments, leases } from './schema';
 import { ownedAndLive, currentUserId } from './owner';
-import { isPaymentOverdue } from '@/lib/domain';
+import { isPaymentOverdue, todayISO } from '@/lib/domain';
 
 /**
  * Mark the signed-in user's pending payments overdue once their due day passes.
@@ -11,7 +11,7 @@ import { isPaymentOverdue } from '@/lib/domain';
  */
 export async function markOverduePayments(userId = currentUserId()) {
   if (!userId) return;
-  const today = new Date().toISOString().split('T')[0];
+  const today = todayISO();
   const allPayments = await db.select().from(payments)
     .where(ownedAndLive(payments, userId, eq(payments.status, 'pending')));
 

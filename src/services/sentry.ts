@@ -55,6 +55,11 @@ export function reportError(error: unknown) {
 // Мрежови провали са очаквани (offline) — не са crash-ове и не се докладват.
 const NETWORK_ERROR = /network|fetch|timeout|abort|socket|connection|offline/i;
 
+/** Очакван мрежов провал (няма връзка, timeout) — по текста на грешката. */
+export function isNetworkError(error: unknown): boolean {
+  return NETWORK_ERROR.test(error instanceof Error ? error.message : String(error));
+}
+
 // Дедупликация: фоновият sync се повтаря на 60s — една и съща грешка от едно
 // устройство се праща веднъж на сесия, не 1000 пъти без мрежа.
 const reportedSyncErrors = new Set<string>();
@@ -63,7 +68,7 @@ const reportedSyncErrors = new Set<string>();
 export function reportSyncError(error: unknown) {
   if (!isSentryEnabled) return;
   const message = error instanceof Error ? error.message : String(error);
-  if (NETWORK_ERROR.test(message)) return;
+  if (isNetworkError(error)) return;
   if (reportedSyncErrors.has(message)) return;
   reportedSyncErrors.add(message);
   Sentry.captureException(error instanceof Error ? error : new Error(message));

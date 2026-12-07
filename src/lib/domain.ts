@@ -163,11 +163,20 @@ export function dueDateForPeriod(period: string, paymentDay: number): string | n
 }
 
 /**
+ * Днешната дата като ISO 'yyyy-MM-dd' по МЕСТНО време. Не ползвай
+ * `toISOString().split('T')[0]` — то е UTC и в България между 00:00 и 02:00/03:00
+ * дава вчерашния ден (просрочия с ден закъснение, плащане с грешна дата).
+ */
+export function todayISO(now: Date = new Date()): string {
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
+/**
  * Check if a payment is overdue based on period, payment day, and today's date.
  * The due date comes from `dueDateForPeriod` (day clamped to month length);
  * the comparison is lexicographic over ISO dates.
  */
-export function isPaymentOverdue(period: string, paymentDay: number, today: string = new Date().toISOString().split('T')[0]): boolean {
+export function isPaymentOverdue(period: string, paymentDay: number, today: string = todayISO()): boolean {
   const dueDate = dueDateForPeriod(period, paymentDay);
   return dueDate !== null && today > dueDate;
 }
@@ -196,7 +205,7 @@ export function paymentDueDate(period: string, paymentDay: number): Date | null 
 export function overduePeriodsForLease(
   lease: Pick<Lease, 'startDate' | 'endDate' | 'paymentDay'>,
   paymentsForLease: Pick<Payment, 'period' | 'status'>[],
-  today: string = new Date().toISOString().split('T')[0],
+  today: string = todayISO(),
 ): string[] {
   const start = lease.startDate.slice(0, 7);
   if (!/^\d{4}-\d{2}$/.test(start)) return [];

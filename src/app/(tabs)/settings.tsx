@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { View, Text, ScrollView, TouchableOpacity } from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity, AppState, Linking } from 'react-native';
 import { useFocusEffect } from '@react-navigation/core';
 import { useTranslation } from 'react-i18next';
 import * as DocumentPicker from 'expo-document-picker';
@@ -16,7 +16,10 @@ import { toast } from '@/store/toast';
 import { confirm } from '@/store/confirm';
 import { syncNow, withSyncPaused } from '@/services/sync-runtime';
 import { isSupabaseConfigured } from '@/services/supabase';
-import { schedulePaymentReminders, cancelScheduledReminders } from '@/services/notifications';
+import {
+  schedulePaymentReminders, cancelScheduledReminders, getNotificationPermission,
+  requestNotificationPermissions, type NotificationPermission,
+} from '@/services/notifications';
 import { shareDataExport } from '@/services/export';
 import { parseImportFile, applyImport } from '@/services/import';
 import { deleteAccount } from '@/services/account';
@@ -46,12 +49,35 @@ export default function SettingsScreen() {
   const [changePasswordVisible, setChangePasswordVisible] = useState(false);
   const [advancedOpen, setAdvancedOpen] = useState(false);
 
+  const [notifPermission, setNotifPermission] = useState<NotificationPermission>('unavailable');
+  const refreshNotifPermission = useCallback(() => {
+    void getNotificationPermission().then(({ status }) => setNotifPermission(status));
+  }, []);
+
   useFocusEffect(
     useCallback(() => {
       setLocalCurrency(defaultCurrency);
       setLocalDaysBefore(String(notificationDaysBefore));
-    }, [defaultCurrency, notificationDaysBefore])
+      refreshNotifPermission();
+    }, [defaultCurrency, notificationDaysBefore, refreshNotifPermission])
   );
+
+  // Връщане от системните настройки (AppState → active) обновява статуса.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (s) => { if (s === 'active') refreshNotifPermission(); });
+    return () => sub.remove();
+  }, [refreshNotifPermission]);
+
+  async function handleEnableNotifications() {
+    const { canAskAgain } = await getNotificationPermission();
+    if (canAskAgain) {
+      if (await requestNotificationPermissions()) await schedulePaymentReminders();
+      refreshNotifPermission();
+    } else {
+      // Android/iOS вече не показват диалога след отказ — само системните настройки.
+      await Linking.openSettings();
+    }
+  }
 
   // Смяната е мигновена: changeLanguage ре-рендерира всички useTranslation
   // компоненти. Известията са насрочени предварително на стария език, затова
@@ -264,6 +290,20 @@ export default function SettingsScreen() {
           <Text style={{ fontSize: 13, color: t.textMuted, marginTop: spacing.md }}>
             {tr('settings.daysBeforeExample')}
           </Text>
+          {notifPermission === 'denied' || notifPermission === 'undetermined' ? (
+            <>
+              <Text style={{ fontSize: 13, color: t.danger, marginTop: spacing.md }}>
+                {tr('settings.notificationsOff')}
+              </Text>
+              <Button
+                label={tr('settings.enableNotifications')}
+                onPress={handleEnableNotifications}
+                variant="secondary"
+                fullWidth
+                style={{ marginTop: spacing.sm }}
+              />
+            </>
+          ) : null}
         </Card>
 
         <Button

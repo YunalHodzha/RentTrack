@@ -134,8 +134,10 @@ export function AuthScreen() {
     if (isReset) {
       setSubmitting(true);
       try {
-        const { error } = await requestPasswordReset(trimmedEmail);
-        if (error) {
+        const { error, network } = await requestPasswordReset(trimmedEmail);
+        if (network) {
+          toast.error(tr('auth.serverUnreachable'));
+        } else if (error) {
           // Грешка тук е транспортна/rate limit — Supabase не издава дали имейлът
           // съществува, и ние също не бива (затова неутралното съобщение долу).
           toast.error(tr('auth.resetRequestFailed'));
@@ -157,8 +159,10 @@ export function AuthScreen() {
     setSubmitting(true);
     try {
       if (isSignup) {
-        const { error, awaitingConfirmation } = await signUp(trimmedEmail, password);
-        if (error) {
+        const { error, awaitingConfirmation, network } = await signUp(trimmedEmail, password);
+        if (network) {
+          toast.error(tr('auth.serverUnreachable'));
+        } else if (error) {
           toast.error(tr('auth.signupFailed'));
         } else if (awaitingConfirmation) {
           // Confirm email е включен: акаунтът чака потвърждение през линка в имейла.
@@ -168,8 +172,10 @@ export function AuthScreen() {
         return;
       }
 
-      const { error, emailNotConfirmed } = await signIn(trimmedEmail, password);
-      if (emailNotConfirmed) {
+      const { error, emailNotConfirmed, network } = await signIn(trimmedEmail, password);
+      if (network) {
+        toast.error(tr('auth.serverUnreachable'));
+      } else if (emailNotConfirmed) {
         toast.error(tr('auth.emailNotConfirmed'));
         showConfirmScreen(trimmedEmail, false);
       } else if (error) {

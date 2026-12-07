@@ -4,6 +4,7 @@ import { payments } from '@/db/schema';
 import type { Payment } from '@/db/schema';
 import { withOwner } from '@/db/owner';
 import { generateId } from '@/lib/uuid';
+import { todayISO } from '@/lib/domain';
 
 /** Вход за един ред плащане от формата (PaymentModal). */
 export type PaymentInput = {
@@ -27,7 +28,7 @@ export async function savePayments(
   rows: PaymentInput[],
   prev?: Payment,
 ): Promise<void> {
-  const today = new Date().toISOString().split('T')[0];
+  const today = todayISO();
   const now = new Date().toISOString();
   if (mode === 'edit' && prev) {
     const data = rows[0];

@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import * as Linking from 'expo-linking';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { parseStoredSession, shouldApplyAuthEvent } from '@/lib/auth-session';
-import type { Session, User } from '@supabase/supabase-js';
+import { isAuthRetryableFetchError, type Session, type User } from '@supabase/supabase-js';
 import { supabase } from '@/services/supabase';
 import { setSentryUser } from '@/services/sentry';
 import { useAppStore } from '@/store';
@@ -20,12 +20,12 @@ interface AuthStore {
    * акаунтът е създаден, но без сесия — потребителят трябва да отвори
    * линка за потвърждение от имейла си.
    */
-  signUp: (email: string, password: string) => Promise<{ error: string | null; awaitingConfirmation: boolean }>;
+  signUp: (email: string, password: string) => Promise<{ error: string | null; awaitingConfirmation: boolean; network?: boolean }>;
   /** emailNotConfirmed = true при опит за вход с още непотвърден имейл. */
-  signIn: (email: string, password: string) => Promise<{ error: string | null; emailNotConfirmed: boolean }>;
+  signIn: (email: string, password: string) => Promise<{ error: string | null; emailNotConfirmed: boolean; network?: boolean }>;
   signOut: () => Promise<void>;
   /** Изпраща имейл с линк за нова парола, водещ обратно в приложението. */
-  requestPasswordReset: (email: string) => Promise<{ error: string | null }>;
+  requestPasswordReset: (email: string) => Promise<{ error: string | null; network?: boolean }>;
   /** Повторно изпращане на линка за потвърждение след регистрация. */
   resendConfirmationEmail: (email: string) => Promise<{ error: string | null }>;
 }
@@ -74,7 +74,7 @@ export const useAuthStore = create<AuthStore>((set) => ({
       password,
       options: { emailRedirectTo: Linking.createURL('') },
     });
-    if (error) return { error: error.message, awaitingConfirmation: false };
+    if (error) return { error: error.message, awaitingConfirmation: false, network: isAuthRetryableFetchError(error) };
     // При включен „Confirm email" Supabase връща user без session — чака потвърждение.
     // (Същото връща и за вече регистриран имейл — нарочно, срещу изброяване на акаунти.)
     return { error: null, awaitingConfirmation: Boolean(data.user && !data.session) };
@@ -85,6 +85,9 @@ export const useAuthStore = create<AuthStore>((set) => ({
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     return {
       error: error?.message ?? null,
+      // Сървърът е недостъпен (няма мрежа, паузиран проект, 5xx) — различно от
+      // грешна парола, за да не казваме „провери паролата", когато не е виновна.
+      network: Boolean(error && isAuthRetryableFetchError(error)),
       emailNotConfirmed:
         (error && 'code' in error && error.code === 'email_not_confirmed') ||
         /email not confirmed/i.test(error?.message ?? ''),
@@ -100,7 +103,7 @@ export const useAuthStore = create<AuthStore>((set) => ({
     // Configuration → Redirect URLs.
     const redirectTo = Linking.createURL('reset-password');
     const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo });
-    return { error: error?.message ?? null };
+    return { error: error?.message ?? null, network: Boolean(error && isAuthRetryableFetchError(error)) };
   },
 
   resendConfirmationEmail: async (email) => {

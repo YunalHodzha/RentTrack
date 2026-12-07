@@ -8,7 +8,8 @@ import { useAuthStore } from '@/store/auth';
 import { useSyncStore } from '@/store/sync';
 import { toast } from '@/store/toast';
 import { isSupabaseConfigured, requireSupabase } from '@/services/supabase';
-import { reportSyncError } from '@/services/sentry';
+import { isNetworkError, reportSyncError } from '@/services/sentry';
+import { schedulePaymentReminders } from '@/services/notifications';
 import { fetchAllPages, runSync, type CursorStore, type SyncRemote, type TableName } from '@/services/sync';
 
 const SYNC_INTERVAL_MS = 60_000;
@@ -97,7 +98,10 @@ export async function syncNow(options: { notifySuccess?: boolean; notifyError?: 
     }
     useSyncStore.getState().markSyncing();
     const alreadyMigrated = (await AsyncStorage.getItem(PREAUTH_MIGRATED_KEY)) === '1';
-    await runSync(db, supabaseRemote, cursorFor(userId), userId, { claimPreauth: !alreadyMigrated });
+    const result = await runSync(db, supabaseRemote, cursorFor(userId), userId, { claimPreauth: !alreadyMigrated });
+    // Плащане, записано на друго устройство, трябва да спре напомнянията и тук —
+    // иначе известията остават насрочени по старите данни до следващо отваряне.
+    if (result.pulled > 0) void schedulePaymentReminders();
     // Only after a successful run (so an offline failure retries the claim).
     if (!alreadyMigrated) await AsyncStorage.setItem(PREAUTH_MIGRATED_KEY, '1');
     useSyncStore.getState().markSynced();
@@ -108,7 +112,11 @@ export async function syncNow(options: { notifySuccess?: boolean; notifyError?: 
     // (очаквани при offline), а останалите — дедуплицирани веднъж на сесия
     // (интервалът е 60s; без това едно устройство праща стотици еднакви събития).
     reportSyncError(e);
-    if (options.notifyError) toast.error(t('sync.offline'));
+    if (options.notifyError) {
+      // „Няма връзка" само за мрежови провали; иначе (напр. отказ от сървъра)
+      // съобщението би заблудило, че стига да се свържеш.
+      toast.error(isNetworkError(e) ? t('sync.offline') : t('sync.failed'));
+    }
   } finally {
     inFlight = false;
   }

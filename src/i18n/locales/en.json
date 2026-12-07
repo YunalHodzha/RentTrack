@@ -339,7 +339,9 @@
     "deleting": "Deleting…",
     "deleteForever": "Delete account forever",
     "accountDeleted": "The account and all data have been deleted",
-    "deleteFailed": "Deletion failed — nothing was deleted. Try again."
+    "deleteFailed": "Deletion failed — nothing was deleted. Try again.",
+    "notificationsOff": "Notifications are off — you won’t get rent reminders.",
+    "enableNotifications": "Turn on notifications"
   },
   "auth": {
     "appName": "Imotnik",
@@ -362,7 +364,7 @@
     "signup": "Sign up",
     "signin": "Sign in",
     "supabaseNotConfigured": "Supabase is not configured (.env)",
-    "resetRequestFailed": "Failed to send. Check your connection and try again.",
+    "resetRequestFailed": "Could not send. Try again in a minute.",
     "resetRequestSent": "If an account with this email exists, we sent a password reset link",
     "signupFailed": "Sign-up failed. Try again.",
     "emailNotConfirmed": "Your email is not confirmed yet",
@@ -390,7 +392,8 @@
     "currentPasswordLabel": "Current password",
     "repeatNewPasswordLabel": "Repeat the new password",
     "currentPasswordWrong": "The current password is incorrect",
-    "unexpectedError": "Unexpected error. Try again."
+    "unexpectedError": "Unexpected error. Try again.",
+    "serverUnreachable": "The server is unreachable right now. Please try again shortly."
   },
   "validation": {
     "enterName": "Enter a name",
@@ -430,7 +433,8 @@
     "summaryOverdue_one": "{{count}} overdue",
     "summaryOverdue_other": "{{count}} overdue",
     "summaryDueToday": "{{count}} due today",
-    "summaryUpcoming": "{{count}} due soon"
+    "summaryUpcoming": "{{count}} due soon",
+    "channelName": "Rent reminders"
   },
   "export": {
     "sharingUnavailable": "Sharing is not available on this device.",

@@ -67,7 +67,6 @@ function RootLayout() {
     initI18n()
       .then(() => initDatabase())
       .then(() => loadSettings())
-      .then(() => requestNotificationPermissions())
       .then(() => initAuth())
       .then(() => setDbReady(true))
       .catch((e) => { console.error(e); reportError(e); setInitError(true); })
@@ -121,7 +120,11 @@ function RootLayout() {
   const userId = session?.user?.id ?? null;
   useEffect(() => {
     if (!ready || !userId) return;
-    void markOverduePayments(userId).then(() => schedulePaymentReminders());
+    // Разрешението за известия се иска след вход, не на екрана за вход при първо
+    // отваряне; ако е отказано, Настройки показват това и водят към системните.
+    void requestNotificationPermissions()
+      .then(() => markOverduePayments(userId))
+      .then(() => schedulePaymentReminders());
     return setupSyncTriggers();
   }, [ready, userId]);
 

@@ -339,7 +339,9 @@
     "deleting": "Изтриване…",
     "deleteForever": "Изтрий акаунта завинаги",
     "accountDeleted": "Акаунтът и всички данни са изтрити",
-    "deleteFailed": "Изтриването е неуспешно — нищо не е изтрито. Опитайте отново."
+    "deleteFailed": "Изтриването е неуспешно — нищо не е изтрито. Опитайте отново.",
+    "notificationsOff": "Известията са изключени — няма да получаваш напомняния за наем.",
+    "enableNotifications": "Включи известията"
   },
   "auth": {
     "appName": "Имотник",
@@ -362,7 +364,7 @@
     "signup": "Регистрация",
     "signin": "Вход",
     "supabaseNotConfigured": "Supabase не е конфигуриран (.env)",
-    "resetRequestFailed": "Неуспешно изпращане. Проверете връзката и опитайте отново.",
+    "resetRequestFailed": "Неуспешно изпращане. Опитай отново след минута.",
     "resetRequestSent": "Ако съществува акаунт с този имейл, изпратихме линк за нова парола",
     "signupFailed": "Регистрацията е неуспешна. Опитайте отново.",
     "emailNotConfirmed": "Имейлът ви още не е потвърден",
@@ -390,7 +392,8 @@
     "currentPasswordLabel": "Текуща парола",
     "repeatNewPasswordLabel": "Повторете новата парола",
     "currentPasswordWrong": "Текущата парола е грешна",
-    "unexpectedError": "Неочаквана грешка. Опитайте отново."
+    "unexpectedError": "Неочаквана грешка. Опитайте отново.",
+    "serverUnreachable": "Сървърът не е достъпен в момента. Опитай отново след малко."
   },
   "validation": {
     "enterName": "Въведете име",
@@ -430,7 +433,8 @@
     "summaryOverdue_one": "{{count}} просрочен",
     "summaryOverdue_other": "{{count}} просрочени",
     "summaryDueToday": "{{count}} с падеж днес",
-    "summaryUpcoming": "{{count}} с наближаващ падеж"
+    "summaryUpcoming": "{{count}} с наближаващ падеж",
+    "channelName": "Напомняния за наем"
   },
   "export": {
     "sharingUnavailable": "Споделянето не е достъпно на това устройство.",
