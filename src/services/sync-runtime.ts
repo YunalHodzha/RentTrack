@@ -9,7 +9,7 @@ import { useSyncStore } from '@/store/sync';
 import { toast } from '@/store/toast';
 import { isSupabaseConfigured, requireSupabase } from '@/services/supabase';
 import { reportSyncError } from '@/services/sentry';
-import { runSync, type CursorStore, type SyncRemote, type TableName } from '@/services/sync';
+import { fetchAllPages, runSync, type CursorStore, type SyncRemote, type TableName } from '@/services/sync';
 
 const SYNC_INTERVAL_MS = 60_000;
 
@@ -25,9 +25,19 @@ const supabaseRemote: SyncRemote = {
     if (error) throw new Error(error.message);
   },
   async pull(table: TableName, since) {
-    const { data, error } = await requireSupabase().from(table).select('*').gt('updated_at', since);
-    if (error) throw new Error(error.message);
-    return data ?? [];
+    // Supabase връща най-много 1000 реда на заявка — без подредба и страници нов
+    // телефон получаваше 1000 произволни реда, а курсорът прескачаше останалите.
+    return fetchAllPages(async (from, to) => {
+      const { data, error } = await requireSupabase()
+        .from(table)
+        .select('*')
+        .gt('updated_at', since)
+        .order('updated_at')
+        .order('id')
+        .range(from, to);
+      if (error) throw new Error(error.message);
+      return data ?? [];
+    });
   },
 };
 
@@ -76,8 +86,16 @@ export async function syncNow(options: { notifySuccess?: boolean; notifyError?: 
   if (!userId) return;
 
   inFlight = true;
-  useSyncStore.getState().markSyncing();
   try {
+    // Без валиден токен (офлайн старт с изтекла сесия — виж store/auth.ts)
+    // заявките биха тръгнали с anon ключа и гърмят с permission denied. Тихо
+    // пропускаме; следващият тригер (reconnect/интервал) опитва пак.
+    const { data } = await requireSupabase().auth.getSession();
+    if (!data.session) {
+      if (options.notifyError) toast.error(t('sync.offline'));
+      return;
+    }
+    useSyncStore.getState().markSyncing();
     const alreadyMigrated = (await AsyncStorage.getItem(PREAUTH_MIGRATED_KEY)) === '1';
     await runSync(db, supabaseRemote, cursorFor(userId), userId, { claimPreauth: !alreadyMigrated });
     // Only after a successful run (so an offline failure retries the claim).

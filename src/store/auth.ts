@@ -1,5 +1,7 @@
 import { create } from 'zustand';
 import * as Linking from 'expo-linking';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { parseStoredSession, shouldApplyAuthEvent } from '@/lib/auth-session';
 import type { Session, User } from '@supabase/supabase-js';
 import { supabase } from '@/services/supabase';
 import { setSentryUser } from '@/services/sentry';
@@ -42,14 +44,21 @@ export const useAuthStore = create<AuthStore>((set) => ({
       return;
     }
 
-    const { data } = await supabase.auth.getSession();
-    set({ session: data.session, user: data.session?.user ?? null, initializing: false });
+    // Local-first: НЕ чакаме supabase.auth.getSession() — при изтекъл токен и без
+    // мрежа то виси ~30s и връща null (→ екран за вход въпреки локалните данни).
+    // Вместо това влизаме веднага със запазената сесия; supabase-js я подновява
+    // във фона, щом има връзка (TOKEN_REFRESHED), а при невалиден refresh токен
+    // я трие и излъчва SIGNED_OUT. Виж lib/auth-session.ts.
+    const storageKey = (supabase.auth as unknown as { storageKey: string }).storageKey;
+    const stored = parseStoredSession(await AsyncStorage.getItem(storageKey));
+    set({ session: stored, user: stored?.user ?? null, initializing: false });
     // Crash reporting контекст: само userId (без имейл — PII политика в sentry.ts).
-    setSentryUser(data.session?.user?.id ?? null);
+    setSentryUser(stored?.user?.id ?? null);
 
     if (!subscribed) {
       subscribed = true;
-      supabase.auth.onAuthStateChange((_event, session) => {
+      supabase.auth.onAuthStateChange((event, session) => {
+        if (!shouldApplyAuthEvent(event, session)) return;
         set({ session, user: session?.user ?? null });
         setSentryUser(session?.user?.id ?? null);
       });

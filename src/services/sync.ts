@@ -1,4 +1,4 @@
-import { and, eq, gt, isNull } from 'drizzle-orm';
+import { and, eq, gt, isNull, ne } from 'drizzle-orm';
 import { leases, payments, properties, tenants } from '@/db/schema';
 import type { NewLease, NewPayment, NewProperty, NewTenant } from '@/db/schema';
 import type { AppDatabase } from '@/db/soft-delete';
@@ -58,6 +58,36 @@ export interface SyncResult {
 }
 
 const maxStr = (a: string, b: string) => (b > a ? b : a);
+
+/** Supabase (PostgREST) връща по подразбиране най-много 1000 реда на заявка. */
+export const PULL_PAGE_SIZE = 1000;
+
+/**
+ * Изтегля всички страници: `fetchPage(from, to)` с включителен диапазон, докато
+ * страница не се върне непълна. Размерът трябва да е ≤ лимита на сървъра
+ * (max rows в Supabase API настройките), иначе непълната страница спира рано.
+ */
+export async function fetchAllPages(
+  fetchPage: (from: number, to: number) => Promise<RemoteRow[]>,
+  pageSize = PULL_PAGE_SIZE,
+): Promise<RemoteRow[]> {
+  const all: RemoteRow[] = [];
+  for (let from = 0; ; from += pageSize) {
+    const page = await fetchPage(from, from + pageSize - 1);
+    all.push(...page);
+    if (page.length < pageSize) return all;
+  }
+}
+
+/** ISO момент, по-късен и от сега, и от всички подадени (за tombstone, който трябва да спечели LWW). */
+function stampAfter(...isos: string[]): string {
+  return new Date(Math.max(Date.now(), ...isos.map((s) => Date.parse(s) + 1))).toISOString();
+}
+
+/** Детерминиран победител между два живи реда за един и същ (договор, период): по-новият, после по-големият id. */
+function wins(a: { id: string; updatedAt: string }, b: { id: string; updatedAt: string }): boolean {
+  return a.updatedAt > b.updatedAt || (a.updatedAt === b.updatedAt && a.id > b.id);
+}
 
 // ---------- camelCase <-> snake_case key mapping ----------
 // Drizzle returns JS objects with camelCase keys; Postgres columns are
@@ -121,7 +151,7 @@ async function applyRemoteRow(
   db: AppDatabase,
   table: TableName,
   remoteRow: RemoteRow,
-): Promise<{ changed: boolean; updatedAt: string }> {
+): Promise<{ changed: boolean; updatedAt: string; echo?: false }> {
   const row = snakeToCamel(remoteRow);
   const id = row.id as string;
   const updatedAt = row.updatedAt as string;
@@ -147,9 +177,36 @@ async function applyRemoteRow(
     }
     case 'payments': {
       const [local] = await db.select().from(payments).where(eq(payments.id, id));
-      if (!local) { await db.insert(payments).values(row as NewPayment); return { changed: true, updatedAt }; }
-      if (updatedAt > local.updatedAt) { await db.update(payments).set(row as NewPayment).where(eq(payments.id, id)); return { changed: true, updatedAt }; }
-      return { changed: false, updatedAt };
+      if (local && !(updatedAt > local.updatedAt)) return { changed: false, updatedAt };
+
+      // Уникалност (lease_id, period) за живите редове: две устройства могат да
+      // запишат плащане за един и същ месец офлайн (различни id-та). Без това
+      // insert-ът гърми с UNIQUE, курсорът не мърда и sync-ът блокира завинаги.
+      // Губещият ред става tombstone с по-нов печат, за да спечели LWW навсякъде.
+      let incoming = row as NewPayment;
+      let echo: false | undefined;
+      if (!incoming.deletedAt) {
+        const [rival] = await db.select().from(payments).where(and(
+          eq(payments.leaseId, incoming.leaseId),
+          eq(payments.period, incoming.period),
+          isNull(payments.deletedAt),
+          ne(payments.id, id),
+        ));
+        if (rival) {
+          const stamp = stampAfter(rival.updatedAt, updatedAt);
+          if (wins(rival, { id, updatedAt })) {
+            // Входящият губи: пазим го изтрит и го качваме обратно (не е echo).
+            incoming = { ...incoming, deletedAt: stamp, updatedAt: stamp };
+            echo = false;
+          } else {
+            await db.update(payments).set({ deletedAt: stamp, updatedAt: stamp }).where(eq(payments.id, rival.id));
+          }
+        }
+      }
+
+      if (local) await db.update(payments).set(incoming).where(eq(payments.id, id));
+      else await db.insert(payments).values(incoming);
+      return { changed: true, updatedAt, echo };
     }
   }
 }
@@ -187,15 +244,23 @@ export async function runSync(
   for (const table of TABLE_ORDER) {
     const remoteRows = await remote.pull(table, since);
     for (const rr of remoteRows) {
-      const { changed, updatedAt } = await applyRemoteRow(db, table, rr);
-      if (changed) { pulled += 1; applied[table].add(rr.id as string); }
+      const { changed, updatedAt, echo } = await applyRemoteRow(db, table, rr);
+      if (changed) {
+        pulled += 1;
+        if (echo !== false) applied[table].add(rr.id as string);
+      }
       maxSeen = maxStr(maxSeen, updatedAt);
     }
   }
 
   // Push local changes the remote doesn't already have the winner for.
   for (const table of TABLE_ORDER) {
-    const rows = (await selectChanged(db, table, since, userId)).filter((r) => !applied[table].has(r.id));
+    // Tombstone-ите първи: в един upsert Postgres проверява уникалността ред по
+    // ред, така че изтритото плащане трябва да освободи (договор, период) преди
+    // новото за същия месец да влезе.
+    const rows = (await selectChanged(db, table, since, userId))
+      .filter((r) => !applied[table].has(r.id))
+      .sort((a, b) => Number(!a.deletedAt) - Number(!b.deletedAt));
     if (rows.length > 0) {
       await remote.push(table, rows.map((r) => camelToSnake(r)));
       pushed += rows.length;

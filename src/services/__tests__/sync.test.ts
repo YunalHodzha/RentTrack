@@ -4,10 +4,10 @@ import Database from 'better-sqlite3';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
 import { eq, isNull } from 'drizzle-orm';
 import * as schema from '@/db/schema';
-import { leases, properties, tenants } from '@/db/schema';
+import { leases, payments, properties, tenants } from '@/db/schema';
 import type { AppDatabase } from '@/db/soft-delete';
 import { softDeleteProperty } from '@/db/soft-delete';
-import { runSync, type CursorStore, type RemoteRow, type SyncRemote, type TableName } from '@/services/sync';
+import { fetchAllPages, runSync, type CursorStore, type RemoteRow, type SyncRemote, type TableName } from '@/services/sync';
 
 function makeDb(): AppDatabase {
   const raw = new Database(':memory:');
@@ -25,12 +25,24 @@ class FakeRemote implements SyncRemote {
     properties: new Map(), tenants: new Map(), leases: new Map(), payments: new Map(),
   };
 
+  /** Връща изтеглените редове в обратен ред — за проверка, че редът не е от значение. */
+  reversePull = false;
+
   async push(table: TableName, rows: RemoteRow[]) {
-    for (const r of rows) this.store[table].set(r.id as string, { ...r });
+    for (const r of rows) {
+      // Като Postgres: partial unique (lease_id, period) WHERE deleted_at IS NULL, ред по ред.
+      if (table === 'payments' && !r.deleted_at) {
+        const clash = [...this.store.payments.values()].find((o) =>
+          o.id !== r.id && !o.deleted_at && o.lease_id === r.lease_id && o.period === r.period);
+        if (clash) throw new Error('duplicate key value violates unique constraint "unique_lease_period"');
+      }
+      this.store[table].set(r.id as string, { ...r });
+    }
   }
 
   async pull(table: TableName, since: string): Promise<RemoteRow[]> {
-    return [...this.store[table].values()].filter((r) => (r.updated_at as string) > since);
+    const rows = [...this.store[table].values()].filter((r) => (r.updated_at as string) > since);
+    return this.reversePull ? rows.reverse() : rows;
   }
 }
 
@@ -166,5 +178,105 @@ describe('sync engine', () => {
     expect(propsB).toHaveLength(1);
     expect(leasesB).toHaveLength(1);
     expect(leasesB[0].propertyId).toBe('p1');
+  });
+});
+
+/** Имот + наемател + договор l1, качени в remote и изтеглени на второ устройство. */
+async function twoDevicesWithLease() {
+  const remote = new FakeRemote();
+  const dbA = makeDb();
+  const dbB = makeDb();
+  const cursorA = memoryCursor();
+  const cursorB = memoryCursor();
+  await addProperty(dbA, 'p1', 'Ап. 1', USER, '2026-01-01T00:00:00.000Z');
+  await dbA.insert(tenants).values({ id: 't1', userId: USER, name: 'Иван', createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' });
+  await dbA.insert(leases).values({
+    id: 'l1', userId: USER, propertyId: 'p1', tenantId: 't1', rentAmount: 500, currency: 'EUR',
+    paymentDay: 1, startDate: '2026-01-01', status: 'active',
+    createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+  });
+  await runSync(dbA, remote, cursorA, USER);
+  await runSync(dbB, remote, cursorB, USER);
+  return { remote, dbA, dbB, cursorA, cursorB };
+}
+
+async function addPayment(db: AppDatabase, id: string, amount: number, updatedAt: string) {
+  await db.insert(payments).values({
+    id, userId: USER, leaseId: 'l1', period: '2026-03', amount, status: 'paid',
+    createdAt: updatedAt, updatedAt,
+  });
+}
+
+const livePayments = (db: AppDatabase) =>
+  db.select().from(payments).where(isNull(payments.deletedAt));
+
+describe('sync — едно плащане на договор за месец', () => {
+  it('две устройства записват същия месец офлайн → sync не блокира, остава едно плащане', async () => {
+    const { remote, dbA, dbB, cursorA, cursorB } = await twoDevicesWithLease();
+    await addPayment(dbA, 'pay-a', 500, '2026-03-02T10:00:00.000Z');
+    await addPayment(dbB, 'pay-b', 450, '2026-03-02T11:00:00.000Z'); // по-новото печели
+
+    await runSync(dbA, remote, cursorA, USER);
+    await runSync(dbB, remote, cursorB, USER); // преди: UNIQUE грешка всеки път
+    await runSync(dbA, remote, cursorA, USER);
+
+    for (const db of [dbA, dbB]) {
+      const live = await livePayments(db);
+      expect(live.map((p) => p.id)).toEqual(['pay-b']);
+    }
+    const remoteLive = [...remote.store.payments.values()].filter((p) => !p.deleted_at);
+    expect(remoteLive.map((p) => p.id)).toEqual(['pay-b']);
+  });
+
+  it('по-старото локално плащане губи и от другата страна', async () => {
+    const { remote, dbA, dbB, cursorA, cursorB } = await twoDevicesWithLease();
+    await addPayment(dbA, 'pay-a', 500, '2026-03-02T12:00:00.000Z'); // по-новото
+    await addPayment(dbB, 'pay-b', 450, '2026-03-02T11:00:00.000Z');
+
+    await runSync(dbA, remote, cursorA, USER);
+    await runSync(dbB, remote, cursorB, USER);
+    await runSync(dbA, remote, cursorA, USER);
+
+    for (const db of [dbA, dbB]) {
+      expect((await livePayments(db)).map((p) => p.id)).toEqual(['pay-a']);
+    }
+  });
+
+  it('изтрито и наново записано плащане минава към другото устройство при всякакъв ред на изтегляне', async () => {
+    const { remote, dbA, dbB, cursorA, cursorB } = await twoDevicesWithLease();
+    await addPayment(dbA, 'old', 500, '2026-03-02T10:00:00.000Z');
+    await runSync(dbA, remote, cursorA, USER);
+    await runSync(dbB, remote, cursorB, USER);
+
+    await dbA.update(payments).set({ deletedAt: '2026-03-05T10:00:00.000Z', updatedAt: '2026-03-05T10:00:00.000Z' }).where(eq(payments.id, 'old'));
+    await addPayment(dbA, 'new', 520, '2026-03-05T10:00:01.000Z');
+    await runSync(dbA, remote, cursorA, USER);
+
+    remote.reversePull = true; // новото преди tombstone-а на старото
+    await runSync(dbB, remote, cursorB, USER);
+    await runSync(dbB, remote, cursorB, USER);
+
+    expect((await livePayments(dbB)).map((p) => p.id)).toEqual(['new']);
+    const remoteLive = [...remote.store.payments.values()].filter((p) => !p.deleted_at);
+    expect(remoteLive.map((p) => p.id)).toEqual(['new']);
+  });
+});
+
+describe('fetchAllPages', () => {
+  it('събира всички страници, докато страница не е непълна', async () => {
+    const rows = Array.from({ length: 2500 }, (_, i) => ({ id: `r${i}` }));
+    const calls: [number, number][] = [];
+    const all = await fetchAllPages(async (from, to) => {
+      calls.push([from, to]);
+      return rows.slice(from, to + 1);
+    });
+    expect(all).toHaveLength(2500);
+    expect(calls).toEqual([[0, 999], [1000, 1999], [2000, 2999]]);
+  });
+
+  it('точно кратно на страницата → още една (празна) заявка и спира', async () => {
+    const rows = Array.from({ length: 4 }, (_, i) => ({ id: `r${i}` }));
+    const all = await fetchAllPages(async (from, to) => rows.slice(from, to + 1), 2);
+    expect(all).toHaveLength(4);
   });
 });
