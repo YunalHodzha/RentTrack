@@ -3,10 +3,19 @@ on:
   schedule:
     - cron: '17 6 * * *'   # всеки ден 06:17 UTC (нечетна минута — извън пиковите слотове)
   workflow_dispatch: {}     # позволява и ръчно пускане от Actions таба
+permissions:
+  actions: write   # за self-enable стъпката по-долу
 jobs:
   ping:
     runs-on: ubuntu-latest
     steps:
+      # GitHub изключва scheduled workflows след 60 дни без активност в репото
+      # (disabled_inactivity) — така на 12.10.2026 спря пингът и Supabase паузира
+      # проекта. Повторното enable-ване през API нулира този 60-дневен таймер.
+      - name: Нулирай 60-дневния таймер за неактивност
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/keep-alive.yml/enable"
       - name: Вкарай keep-alive ред
         run: |
           curl -sS -X POST "${{ secrets.SUPABASE_URL }}/rest/v1/keep_alive" \
